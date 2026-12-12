@@ -203,8 +203,12 @@ def restart() -> None:
 
 def homes() -> list[Path]:
     """Every identity dir on this machine: the default one, each one with a
-    service, and $TOXI_HOME. For `toxi doctor --all` and `toxi upgrade --all`."""
+    service, each ~/.config/toxi-* whose daemon ran (a host without a service
+    manager keeps them up with cron), and $TOXI_HOME. For `toxi doctor --all`
+    and `toxi upgrade --all`."""
     found = [Path.home() / ".config" / "toxi"] if (Path.home() / ".config" / "toxi" / "tox_state.bin").exists() else []
+    found += [d for d in sorted((Path.home() / ".config").glob("toxi-*"))
+              if (d / "tox_state.bin").exists() and (d / "daemon.sock").exists()]
     if is_macos():
         for p in sorted((Path.home() / "Library" / "LaunchAgents").glob(f"{LABEL_BASE}*.plist")):
             try:

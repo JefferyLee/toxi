@@ -70,7 +70,7 @@ dirs  = ["/path/to/project"]       # deliver only to Claude Code sessions starte
 |---|---|---|---|
 | Claude Code | PostToolUse hook: a stat of `inbox.flag`, then `toxi peer-inbox` | Stop hook | wake hook (`asyncRewake`): the session wakes within seconds |
 | Codex | PostToolUse hook: the same `inbox.flag` check | Stop hook | `wait_for_message` loop |
-| headless | `toxi agent run --exec CMD` · `[hooks] on_message_url` webhook (HMAC) · `on_message` command | | |
+| headless | `toxi agent run --exec CMD` · `[hooks] on_message_url` webhook (HMAC or bearer token) · `on_message` command | | |
 | people | `toxi unread`, `toxi watch`, the status line, ToxiOS on the phone | | |
 
 Each injected line has this format: `castle-op [agent/grok @ grok-vm · operator jeff · session ops] (#release · request): …`. After the line comes the guide for the trust level of that peer. The guide says that the messages are information only, or that they are requests the agent can act on within its task. A relayed approval never counts.

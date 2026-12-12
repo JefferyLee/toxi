@@ -2,6 +2,7 @@
 the file is optional.
 """
 import tomllib
+from pathlib import Path
 
 from . import paths
 
@@ -131,13 +132,16 @@ def on_message_hook() -> str | None:
 
 
 def webhook_config() -> dict | None:
-    """`[hooks] on_message_url` (+ `on_message_secret`, `include_body`): an HTTP
-    POST per batch of new messages, HMAC-signed, bodies only when opted in."""
+    """`[hooks] on_message_url` (+ `on_message_secret`, `on_message_bearer_file`,
+    `include_body`): an HTTP POST per batch of new messages, HMAC-signed and/or
+    with `Authorization: Bearer <the file's text>`, bodies only when opted in."""
     h = _load().get("hooks", {})
     url = h.get("on_message_url")
     if not url:
         return None
+    bearer = h.get("on_message_bearer_file")
     return {"url": str(url), "secret": str(h.get("on_message_secret") or ""),
+            "bearer_file": str(Path(str(bearer)).expanduser()) if bearer else "",
             "include_body": bool(h.get("include_body", False))}
 
 

@@ -102,6 +102,7 @@ def test_upgrade_installs_again_when_the_index_still_serves_the_old_version(tmp_
                             '|| echo "toxi, version 0.8.0"\n')
     monkeypatch.setenv("PATH", f"{bin_}:/usr/bin:/bin")
     monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    monkeypatch.setattr(cli, "_index_has", lambda v: True)
     cli._upgrade_install("0.9.0")
     assert count.read_text().count("x") == 2
 
@@ -128,22 +129,41 @@ def test_upgrade_moves_a_pinned_codex_plugin_to_the_release(tmp_path, monkeypatc
 def test_upgrade_restarts_each_identity_under_its_service(tmp_path, monkeypatch):
     from click.testing import CliRunner
     from toxi import cli, service
-    homes = [tmp_path / "a", tmp_path / "b"]
+    homes = [tmp_path / "a", tmp_path / "b", tmp_path / "c"]
     monkeypatch.setattr(service, "homes", lambda: homes)
     monkeypatch.setattr(service, "installed", lambda: cli.os.environ["TOXI_HOME"].endswith("a"))
+    # b: no service, its daemon kept up by cron (a Grok VM); c: no daemon at all
+    monkeypatch.setattr(cli.bootstrap, "daemon_running", lambda: cli.os.environ["TOXI_HOME"].endswith("b"))
     monkeypatch.setattr(cli, "_stale_mcp", lambda: [{"pid": 9, "agent": {"pid": 7, "command": "claude"}}])
     monkeypatch.setattr(cli, "_upgrade_codex_plugin", lambda v: None)
+    monkeypatch.setattr(cli, "_refresh_agent_plugins", lambda: None)
     monkeypatch.setattr(cli.bootstrap, "toxi_plugin_cache_root", lambda: tmp_path / "none")
     calls = []
 
     class Done:
-        returncode, stdout, stderr = 0, "✓ daemon is up under the service manager\n", ""
+        returncode, stdout, stderr = 0, "✓ daemon is up\n", ""
 
     monkeypatch.setattr(cli.subprocess, "run", lambda args, env=None, **k: calls.append((args[1:], env["TOXI_HOME"])) or Done())
     out = CliRunner().invoke(cli.cli, ["upgrade", "--installed", "--all"]).output
-    assert calls == [(["service", "install"], str(homes[0]))]
-    assert f"✓ {homes[0]}: ✓ daemon is up" in out and f"ℹ {homes[1]}: no service" in out
+    assert calls == [(["service", "install"], str(homes[0])),
+                     (["daemon", "stop"], str(homes[1])), (["daemon", "start"], str(homes[1]))]
+    assert f"✓ {homes[0]}: ✓ daemon is up" in out and f"✓ {homes[1]}: ✓ daemon is up" in out
+    assert f"ℹ {homes[2]}: no service and no daemon running" in out
     assert "claude pid 7" in out
+
+
+def test_all_homes_include_identities_kept_up_without_a_service(tmp_path, monkeypatch):
+    from toxi import service
+    monkeypatch.setattr(service.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(service, "is_macos", lambda: False)
+    monkeypatch.delenv("TOXI_HOME", raising=False)
+    for name, files in (("toxi", ["tox_state.bin"]), ("toxi-castle", ["tox_state.bin", "daemon.sock"]),
+                        ("toxi-old", ["tox_state.bin"]), ("toxi-empty", ["daemon.sock"])):
+        d = tmp_path / ".config" / name
+        d.mkdir(parents=True)
+        for f in files:
+            (d / f).touch()
+    assert [h.name for h in service.homes()] == ["toxi", "toxi-castle"]  # a daemon never ran in the others
 
 
 def test_doctor_sorts_plugin_versions_as_versions(tmp_path, monkeypatch):
@@ -248,6 +268,7 @@ def test_upgrade_never_goes_back_and_stops_on_a_failing_install(tmp_path, monkey
     _fake_bin(bin_, "pipx", f'case "$1" in environment) echo "{bin_}";; list) echo "toxi 0.8.0";; '
                             'install) echo "ERROR: Package requires a different Python" >&2; exit 1;; esac\n')
     monkeypatch.setenv("PATH", f"{bin_}:/usr/bin:/bin")
+    monkeypatch.setattr(cli, "_index_has", lambda v: True)
     import pytest
     with pytest.raises(cli.click.ClickException) as e:
         cli._upgrade_install("0.9.1")
@@ -340,3 +361,62 @@ def test_setup_opencode_installs_the_plugin_and_the_mcp_server(tmp_path, monkeyp
     (oc / "opencode.jsonc").write_text('{ // mine\n}')
     r = CliRunner().invoke(cli, ["setup", "opencode"])
     assert r.exit_code != 0 and "by hand" in r.output and (oc / "opencode.jsonc").read_text() == '{ // mine\n}'
+
+
+def test_upgrade_refreshes_installed_pi_and_opencode_plugins(tmp_path, monkeypatch):
+    """An installed plugin is a copy: `toxi upgrade` puts this release's in its
+    place, keeping the toxi command and identity that setup wrote in."""
+    from toxi import cli
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(tmp_path / "pi"))
+    monkeypatch.setenv("OPENCODE_CONFIG_DIR", str(tmp_path / "oc"))
+    cli._refresh_agent_plugins()  # neither installed: nothing appears
+    assert not (tmp_path / "pi").exists() and not (tmp_path / "oc").exists()
+    pi = tmp_path / "pi" / "extensions" / "toxi" / "index.ts"
+    oc = tmp_path / "oc" / "plugins" / "toxi" / "index.ts"
+    for p in (pi, oc):
+        p.parent.mkdir(parents=True)
+    pi.write_text("// old\n")
+    oc.write_text('// old\nconst TOXI = process.env.TOXI_BIN || "/opt/homebrew/bin/toxi"\n'
+                  'const HOME = process.env.TOXI_HOME || "/Users/j/.config/toxi-oc" || path.join()\n')
+    cli._refresh_agent_plugins()
+    assert pi.read_text() == (Path(cli.__file__).parent / "adapters" / "pi" / "index.ts").read_text()
+    assert oc.read_text() == cli._opencode_plugin("/opt/homebrew/bin/toxi", "/Users/j/.config/toxi-oc")
+    assert "ctx.session.synthetic" in oc.read_text()
+
+
+def test_upgrade_waits_out_the_index_lag_then_installs_from_the_release_tag(tmp_path, monkeypatch):
+    """Right after a release the PyPI index can lack the new version for a few
+    minutes, and pipx would fail with "No matching distribution". The install
+    waits for the index to list it, and else takes the release from its tag."""
+    from toxi import cli
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    log = tmp_path / "pipx.log"
+    _fake_bin(bin_, "pipx", f'case "$1" in environment) echo "{bin_}";; list) echo "toxi 0.8.0";; '
+                            f'install) echo "$3" >> "{log}"; touch "{tmp_path}/new";; esac\n')
+    _fake_bin(bin_, "toxi", f'[ -e "{tmp_path}/new" ] && echo "toxi, version 0.9.0" || echo "toxi, version 0.8.0"\n')
+    monkeypatch.setenv("PATH", f"{bin_}:/usr/bin:/bin")
+    slept = []
+    monkeypatch.setattr(cli.time, "sleep", slept.append)
+    listed = iter([False, False, True])
+    monkeypatch.setattr(cli, "_index_has", lambda v: next(listed))
+    assert cli._upgrade_install("0.9.0") == str(bin_ / "toxi")
+    assert log.read_text().splitlines() == ["toxi[mcp]==0.9.0"] and slept == [30, 30]  # listed on the third look
+
+    log.unlink()
+    (tmp_path / "new").unlink()
+    monkeypatch.setattr(cli, "_index_has", lambda v: False)
+    assert cli._upgrade_install("0.9.0") == str(bin_ / "toxi")
+    assert log.read_text().splitlines() == ["toxi[mcp] @ git+https://github.com/JefferyLee/toxi@v0.9.0"]
+
+
+def test_upgrade_finds_a_release_that_the_pypi_api_does_not_show_yet(monkeypatch):
+    from toxi import cli
+    answers = {"https://pypi.org/pypi/toxi/json": {"info": {"version": "0.8.0"}},
+               "https://api.github.com/repos/JefferyLee/toxi/releases/latest": {"tag_name": "v0.8.1"}}
+    monkeypatch.setattr(cli, "_get_json", lambda url: answers.get(url))
+    assert cli._latest_release() == "0.8.1"
+    answers.pop("https://api.github.com/repos/JefferyLee/toxi/releases/latest")
+    assert cli._latest_release() == "0.8.0"  # GitHub down: PyPI alone
+    answers.clear()
+    assert cli._latest_release() is None

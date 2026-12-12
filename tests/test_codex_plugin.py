@@ -117,3 +117,30 @@ def test_codex_stop_hook_emits_statusline_context(tmp_path):
         "systemMessage": "toxi: 1/1 online",
     }
     assert res.stderr == ""
+
+
+def _inbox_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("toxi_codex_inbox", PLUGIN / "hooks" / "_inbox.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_codex_hooks_tell_threads_apart_in_any_app_server_but_wake_only_the_daemon(tmp_path, monkeypatch):
+    import types
+    inbox = _inbox_module()
+    started = []
+    monkeypatch.setattr(inbox.subprocess, "Popen", lambda args, **kw: started.append(args))
+    sock = tmp_path / "app-server-control" / "app-server-control.sock"
+    sock.parent.mkdir()
+    sock.touch()
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    for parent, sid, wakes in (("/x/codex app-server --listen unix://", "t1", True),  # the shared daemon
+                               ("/Applications/ChatGPT.app/.../codex -c a=b app-server", "t1", False),  # the app's
+                               ("codex -C /w/p", None, False)):  # a TUI: the process is the session
+        monkeypatch.setattr(inbox.subprocess, "run", lambda *a, _c=parent, **kw: types.SimpleNamespace(stdout=_c))
+        started.clear()
+        assert inbox.codex_sid({"session_id": "t1"}) == sid
+        inbox.start_waker("toxi")
+        assert bool(started) == wakes

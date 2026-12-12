@@ -70,9 +70,9 @@ less install.sh && bash install.sh --for codex
 
 在每台机器上运行 `toxi upgrade --all`。从 0.6.x 第一次升级时，先手动装一次，因为旧的 `toxi upgrade` 没有 `--all`：`pipx install --force "toxi[mcp]==0.7.0" --pip-args=--no-cache-dir`，然后 `toxi upgrade --all`。它做这几步：
 
-1. 用 pipx 从 PyPI 安装最新版本（`--version X.Y.Z` 指定版本）。它不用 pip 的缓存；索引还给出旧版本时，它会再装一次。编辑式安装跳过这一步。
-2. 在服务下重启每个身份的 daemon（`toxi service install`）。
-3. 刷新 Claude Code 插件。固定在某个发布 tag 的 Codex 插件，改到新的 tag。
+1. 用 pipx 安装最新版本（`--version X.Y.Z` 指定版本）。最新版本取 PyPI 上的版本；PyPI 还没显示时，取 GitHub 上的发布。它不用 pip 的缓存。刚发布时，PyPI 索引可能几分钟内还没有新版本：toxi 最多等 3 分钟，然后从 GitHub 的发布 tag 安装同一个版本（需要 `git`）。索引还给出旧版本时，它会再装一次。编辑式安装跳过这一步。
+2. 在服务下重启每个身份的 daemon（`toxi service install`）。没有服务的身份（主机没有 launchd 或 systemd，由 cron 保持 daemon 运行）执行 `toxi daemon stop` 和 `toxi daemon start`。带 `--all` 时，toxi 在 `~/.config/toxi-*` 里找到这些身份。
+3. 刷新 Claude Code 插件。固定在某个发布 tag 的 Codex 插件，改到新的 tag。如果装了 Pi 扩展和 OpenCode 插件，用新版本覆盖它们。
 4. 列出 `toxi mcp serve` 仍在跑旧代码的 agent 会话。重启它们。
 
 然后 `toxi doctor --all` 检查每个身份、插件和 MCP server。不带 `--all` 时，两个命令都只处理当前的 `TOXI_HOME`。toxi 在下次连接时自动向 peer 通告新能力。协议 v2 节点仍能与 v1 节点通信。

@@ -76,25 +76,26 @@ def set_about(text: str, sid: str | None = None) -> dict | None:
         return cur
 
 
-def codex_daemon(pid: int) -> bool:
-    """Is `pid` the shared Codex app-server daemon? It runs the threads of many
-    sessions, and toxi's Codex waker reaches it. Not a TUI that runs its own
-    thread, nor the private server of the ChatGPT app."""
+def codex_app_server(pid: int) -> bool:
+    """Is `pid` a Codex app-server? It runs the threads of many sessions: the
+    shared daemon (`--listen`, which toxi's Codex waker reaches) and the private
+    server of the ChatGPT app alike. Not a TUI that runs its own thread."""
     try:
         cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)],
                              capture_output=True, text=True, timeout=2).stdout
     except (OSError, subprocess.SubprocessError):
         return False
-    return " app-server" in cmd and "--listen" in cmd
+    return " app-server" in cmd
 
 
 def codex_sid(thread_id: str | None, pid: int | None = None) -> str | None:
-    """A Codex thread id as the session id, for a thread in the shared daemon
-    that the toxi hooks registered by its id: elsewhere, and with hooks older
-    than this toxi, the process is the session, as before."""
+    """A Codex thread id as the session id, for a thread in an app-server that
+    the toxi hooks (or `peer-inbox --session-id`) registered by its id:
+    elsewhere, and with hooks older than this toxi, the process is the session,
+    as before."""
     if not thread_id or not any(s.get("sid") == thread_id for s in live()):
         return None
-    return thread_id if codex_daemon(pid or agent_pid()) else None
+    return thread_id if codex_app_server(pid or agent_pid()) else None
 
 
 def _file(pid: int, sid: str | None) -> Path:
@@ -138,7 +139,7 @@ def agent_pid() -> int:
 
 
 def _alive(pid: int) -> bool:
-    if pid <= 0:
+    if pid <= 1:  # 1: an agent that ended left its toxi to launchd/init, which never ends
         return False
     try:
         os.kill(pid, 0)

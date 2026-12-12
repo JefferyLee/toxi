@@ -298,6 +298,7 @@ kinds = ["msg", "request", "relay"]   # 哪些 peer 消息会唤醒空闲的 Cla
 on_message = "curl -fsS -X POST https://example.com/wake"   # 收到新消息时运行
 on_message_url = "https://example.com/toxi"   # 把新消息的 JSON 摘要 POST 过去（见下）
 on_message_secret = "..."   # 可选：给这个 POST 加 HMAC 签名
+on_message_bearer_file = "~/.config/toxi/webhook_key"   # 可选：发送 Authorization: Bearer <文件内容>
 include_body = false        # true = POST 里也带正文和线程字段
 
 [archive]
@@ -346,7 +347,7 @@ daemon 启动时读取 `[daemon]`、`[retry]` 和 `[tox]`。如果你改了这�
 
 命令的环境变量里有 `TOXI_FROM` 和 `TOXI_COUNT`。`TOXI_FROM` 是逗号分隔的发送者别名列表。命令的 stdin 是 `{alias, msg_uuid, msg_type}` 组成的 JSON 列表。命令从不拿到消息正文，所以它只知道有消息到达。被唤醒的 agent 再通过 toxi 读取消息。
 
-**on_message_url webhook。** 对通过 HTTP 唤醒的 bot，用 `on_message_url`。然后 daemon 为同样的批次 POST `{from, count, messages, ts}`。每项是 `{alias, msg_uuid, msg_type}`。只有 `include_body = true` 时，daemon 才加上正文和线程字段（`content`、`from_session`、`thread`、`reply_to`、`kind` 等）。如果设置了 `on_message_secret`，请求带 `X-Toxi-Timestamp: <ts>` 和 `X-Toxi-Signature: sha256=<hex HMAC-SHA256(secret, "<ts>.<body>")>`。先校验签名，再信任内容。
+**on_message_url webhook。** 对通过 HTTP 唤醒的 bot，用 `on_message_url`。然后 daemon 为同样的批次 POST `{from, count, messages, ts}`。每项是 `{alias, msg_uuid, msg_type}`。只有 `include_body = true` 时，daemon 才加上正文和线程字段（`content`、`from_session`、`thread`、`reply_to`、`kind` 等）。如果设置了 `on_message_secret`，请求带 `X-Toxi-Timestamp: <ts>` 和 `X-Toxi-Signature: sha256=<hex HMAC-SHA256(secret, "<ts>.<body>")>`。先校验签名，再信任内容。有些平台（例如 Cursor 的 automation）只接受 bearer token，没有它就回 `401`。对它们，把 `on_message_bearer_file` 设为一个存放 token、权限为 0600 的文件。请求随后带 `Authorization: Bearer <token>`。daemon 每次 POST 都读这个文件。
 
 在参考环境里，这样被唤醒的 Grok bot 大约 3 秒内收到消息。它们大约 25 秒给出回答。
 
@@ -572,7 +573,7 @@ toxi upgrade --all      # 安装最新的 toxi，重启每个身份，刷新插�
 toxi doctor --all       # 检查每个身份、插件和 MCP server
 ```
 
-`toxi upgrade` 用 pipx 从 PyPI 安装最新版本（`--version X.Y.Z` 指定版本）。它不用 pip 的缓存；索引还给出旧版本时，它会再装一次。之后它改用新代码继续：在服务下重启每个身份的 daemon，刷新 Claude Code 插件，把固定在某个发布 tag 的 Codex 插件改到新的 tag。最后它列出 `toxi mcp serve` 仍在跑旧代码的 agent 会话。重启这些会话，或在 Claude Code 里运行 `/reload-plugins`。不带 `--all` 时，它只重启当前的 `TOXI_HOME`。编辑式安装跳过安装这一步：先更新代码目录，再运行 `toxi upgrade`。
+`toxi upgrade` 用 pipx 安装最新版本（`--version X.Y.Z` 指定版本）：PyPI 上的版本，或 PyPI 还没显示时 GitHub 上的发布。它不用 pip 的缓存。PyPI 索引还没列出新版本时，它最多等 3 分钟，然后从 GitHub 的发布 tag 安装（需要 `git`）。索引还给出旧版本时，它会再装一次。之后它改用新代码继续：在服务下重启每个身份的 daemon，身份没有服务（由 cron 保持运行）时用 `toxi daemon stop` 和 `start` 重启。它刷新 Claude Code 插件，把固定在某个发布 tag 的 Codex 插件改到新的 tag，并用新版本覆盖已安装的 Pi 扩展和 OpenCode 插件。最后它列出 `toxi mcp serve` 仍在跑旧代码的 agent 会话。重启这些会话，或在 Claude Code 里运行 `/reload-plugins`。不带 `--all` 时，它只重启当前的 `TOXI_HOME`。编辑式安装跳过安装这一步：先更新代码目录，再运行 `toxi upgrade`。
 
 从 0.6.x 第一次升级时，先手动装一次：旧的 `toxi upgrade` 没有 `--all`。运行 `pipx install --force "toxi[mcp]==0.7.0" --pip-args=--no-cache-dir`，然后 `toxi upgrade --all`。`toxi upgrade` 从不安装比当前运行的更旧的版本，并且要求 toxi 是用 pipx 装的；用 uv 或 pip 装的，先用那个工具升级，再运行 `toxi upgrade --all`。
 

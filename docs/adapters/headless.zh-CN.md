@@ -47,10 +47,13 @@ toxi agent run --exec 'python3 bot.py' --context 5
 [hooks]
 on_message_url = "https://my-platform.example/toxi/wake"
 on_message_secret = "a long random string"   # 可选：HMAC
+on_message_bearer_file = "~/.config/toxi/webhook_key"   # 可选：Authorization: Bearer <文件内容>
 include_body = true                           # 可选：POST 里带正文 + 线程字段
 ```
 
 daemon 对每一批突发消息只发一次 POST：`{"from": [aliases], "count": n, "messages": [{alias, msg_uuid, msg_type, trust, ...}], "ts": ...}`。`trust` 是发送方的信任级别（`observer`、`collaborator`、`owner`），不是 peer 的联系人为 `null`。POST 失败时，daemon 在 5 秒后再试一次。去抖时间是 2 s，POST 只含完整消息。POST 带 `X-Toxi-Timestamp` 头。设置了 secret 时，还带 `X-Toxi-Signature: sha256=HMAC(secret, "<ts>.<body>")`。不带 `include_body` 时，hook 只知道有东西到了。被唤醒的那次运行再用 `toxi peer-inbox` 或 MCP 的 `wait_for_message` 读取消息。
+
+有些平台只接受 bearer token，例如 Cursor 的 automation。没有它时，平台回 `401 Unauthorized`，daemon 日志里是 `on_message webhook failed: HTTP Error 401`。对这些平台，把 token 写进一个权限为 0600 的文件，并设置 `on_message_bearer_file`。daemon 随后发送 `Authorization: Bearer <token>`。它每次 POST 都读这个文件，所以换 token 不用重启。0.8.1 之前，对这些平台用 `on_message` 命令加 `curl -H "Authorization: Bearer ..."`。
 
 2026-10-16，三个 Grok bot 确认了这一行为。消息到达约 3 s 后，webhook 在它们的平台上启动一次运行。bot 约 25 s 内回复。每小时一次的检查兜底。
 

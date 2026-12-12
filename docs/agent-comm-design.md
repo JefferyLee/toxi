@@ -554,6 +554,15 @@ Batch 2 of §13.6 (E1–E9).
 - **Local delivery between the sessions of one identity** (§13.12): `send_message` to alias `self`, with a body that starts with `@session`. The message does not leave the machine. The sessions are collaborators of each other.
 - The wire format has only backward-compatible additions (`state`, `task`, `sessions` on the card). ToxiOS must follow: show task states and the session list, and withdraw a request on the phone.
 
+### 0.8.1 Fixes from the first weeks of 0.8.0 (2026-12-11, v0.8.1)
+
+- **Webhook with a bearer token**: on the Grok VM, the `on_message_url` POST got `401` from the Cursor automations each time (88 failures in one log). Only an `on_message` `curl` with `Authorization: Bearer` woke the bots. `on_message_bearer_file` now sends that header. The daemon reads the file for each POST.
+- **`toxi upgrade` and the PyPI index lag**: right after 0.8.0, `toxi upgrade --all` on mac-studio saw 0.7.1 as the newest version, and `--version 0.8.0` failed with "No matching distribution". The newest version now also comes from the GitHub release. Before the install, toxi waits up to 3 minutes for the simple index to list the version, and then installs from the release tag. A failing install still is not tried again.
+- **`toxi upgrade --all` without a service manager**: the Grok VM has 10 identities and no systemd. `upgrade` found only the default identity and restarted nothing. It now finds each `~/.config/toxi-*` whose daemon ran, and restarts a daemon without a service with `daemon stop` and `daemon start`.
+- **`toxi upgrade` refreshes the Pi extension and the OpenCode plugin** when they are installed. It keeps the toxi path and `TOXI_HOME` that setup wrote into the OpenCode plugin.
+- **ChatGPT desktop threads are sessions of their own**: all threads of the app share one private app-server, so all of them signed as the first registered thread ("Sidekick"). Thread ids now separate sessions in any Codex app-server. The waker still starts only for the shared `--listen` daemon.
+- **A session entry with pid 1 ends**: when an agent ends before its toxi, launchd or init adopts the toxi process, and the entry got pid 1, which never ends ("Atelier-2" on mac-studio). Such an entry is no longer live.
+
 ## 12. Backlog (recorded 2026-10-16, by priority; ✅ = done in 0.6.0)
 
 > The newer plan is in §13 (2026-11-22). This list stays as the record of 2026-10-16.

@@ -73,6 +73,29 @@ def test_webhook_posts_signed_batch_with_optional_bodies(tmp_path, monkeypatch):
     assert json.loads(body)["messages"][0]["msg_type"] == "text"
 
 
+def test_webhook_sends_a_bearer_token_from_a_file(tmp_path, monkeypatch):
+    """Webhooks such as Cursor's ask for `Authorization: Bearer`, not HMAC. The
+    token stays in its own file, read for each POST, so a new one needs no restart."""
+    posted = []
+    monkeypatch.setattr(daemon_mod.threading, "Thread", SyncThread)
+    monkeypatch.setattr(daemon_mod, "_post_json", lambda url, body, headers: posted.append(headers))
+    key = tmp_path / "webhook_key"
+    key.write_text("tok-1\n")
+    d = _daemon(tmp_path, monkeypatch, '[hooks]\non_message_url = "https://x.test/wake"\n'
+                                       f'on_message_bearer_file = "{key}"\n')
+    for token in ("tok-1", "tok-2"):
+        key.write_text(token + "\n")
+        d._on_friend_message(5, envelope.encode(envelope.make_text("hi")), 0)
+        d._hook_due = 0
+        d._tick_hook()
+        assert posted.pop()["Authorization"] == f"Bearer {token}"
+    key.unlink()  # unreadable: the POST still goes, without the header, and the log says why
+    d._on_friend_message(5, envelope.encode(envelope.make_text("hi")), 0)
+    d._hook_due = 0
+    d._tick_hook()
+    assert "Authorization" not in posted.pop()
+
+
 def test_rename_contact(tmp_path, monkeypatch):
     d = _daemon(tmp_path, monkeypatch)
     assert d._rename_contact({"alias": "codex", "new_alias": "codex@Ada"}) == {"alias": "codex@Ada", "was": "codex", "stale_peer": False}

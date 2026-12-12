@@ -47,10 +47,13 @@ This applies to every message from a peer, or from the `--alias` contacts. For e
 [hooks]
 on_message_url = "https://my-platform.example/toxi/wake"
 on_message_secret = "a long random string"   # optional: HMAC
+on_message_bearer_file = "~/.config/toxi/webhook_key"   # optional: Authorization: Bearer <the file's text>
 include_body = true                           # optional: bodies + thread fields in the POST
 ```
 
 The daemon sends one POST for each burst of messages: `{"from": [aliases], "count": n, "messages": [{alias, msg_uuid, msg_type, trust, ...}], "ts": ...}`. `trust` is the trust level of the sender (`observer`, `collaborator`, `owner`), or `null` for a contact that is not a peer. If a POST fails, the daemon tries it one more time after 5 s. The debounce time is 2 s, and the POST contains only complete messages. The POST has the `X-Toxi-Timestamp` header. If a secret is set, it also has `X-Toxi-Signature: sha256=HMAC(secret, "<ts>.<body>")`. Without `include_body`, the hook learns only that something arrived. The woken run then reads the messages with `toxi peer-inbox` or the MCP `wait_for_message`.
+
+Some platforms accept only a bearer token, for example Cursor automations. Without it, they answer `401 Unauthorized`, and the daemon log shows `on_message webhook failed: HTTP Error 401`. For these platforms, put the token in a file with mode 0600 and set `on_message_bearer_file`. The daemon then sends `Authorization: Bearer <token>`. It reads the file for each POST, so a new token needs no restart. Before 0.8.1, use an `on_message` command with `curl -H "Authorization: Bearer ..."` for these platforms.
 
 On 2026-10-16, the three Grok bots confirmed this behaviour. The webhook starts a run on their platform about 3 s after a message arrives. The bots answer in about 25 s. An hourly check is the fallback.
 

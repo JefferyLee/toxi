@@ -43,25 +43,32 @@ def looked() -> None:
             pass
 
 
+def _parent_cmd() -> str:
+    try:
+        return subprocess.run(["ps", "-o", "command=", "-p", str(os.getppid())],
+                              capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def codex_sid(hook_input: dict) -> str | None:
-    """The Codex thread id, when Codex runs the session in its shared daemon
-    (the hook's parent): toxi then tells the sessions in it apart by thread."""
+    """The Codex thread id, when a Codex app-server (the hook's parent) runs the
+    session: the shared daemon, or the ChatGPT app's own server. Both run many
+    threads, so toxi tells the sessions in them apart by thread."""
     sid = hook_input.get("session_id")
     if not sid:
         return None
-    try:
-        cmd = subprocess.run(["ps", "-o", "command=", "-p", str(os.getppid())],
-                             capture_output=True, text=True, timeout=2).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return sid if " app-server" in cmd and "--listen" in cmd else None
+    return sid if " app-server" in _parent_cmd() else None
 
 
 def start_waker(toxi: str) -> None:
     """Start toxi's waker for the Codex daemon that runs this hook, which wakes
-    an idle session when mail for it arrives. A second waker exits at once."""
+    an idle session when mail for it arrives. A second waker exits at once.
+    Only the shared daemon (`--listen`): the ChatGPT app's server has no door."""
     home = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
     if not os.path.exists(os.path.join(home, "app-server-control", "app-server-control.sock")):
+        return
+    if "--listen" not in _parent_cmd():
         return
     try:
         subprocess.Popen([toxi, "codex-wake", "--codex-home", home, "--agent-pid", str(os.getppid())],

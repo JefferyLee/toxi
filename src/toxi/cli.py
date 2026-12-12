@@ -2029,6 +2029,33 @@ def _opencode_dir() -> Path:
                 or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode")
 
 
+def _opencode_plugin(toxi_bin: str, home: str | None) -> str:
+    """The OpenCode plugin of this release. The OpenCode server is a background
+    service: it has neither the shell's PATH nor its TOXI_HOME, so both are written in."""
+    text = (Path(__file__).parent / "adapters" / "opencode" / "index.ts").read_text()
+    text = text.replace('process.env.TOXI_BIN || "toxi"', f"process.env.TOXI_BIN || {json.dumps(toxi_bin)}")
+    if home:
+        text = text.replace("process.env.TOXI_HOME ||", f"process.env.TOXI_HOME || {json.dumps(home)} ||")
+    return text
+
+
+def _refresh_agent_plugins() -> None:
+    """`toxi upgrade`: copy this release's Pi extension and OpenCode plugin over
+    the installed ones, keeping what setup wrote into them."""
+    pi = _pi_dir() / "extensions" / "toxi" / "index.ts"
+    if pi.exists():
+        shutil.copyfile(Path(__file__).parent / "adapters" / "pi" / "index.ts", pi)
+        click.echo("✓ Pi extension refreshed (run /reload in Pi sessions)")
+    oc = _opencode_dir() / "plugins" / "toxi" / "index.ts"
+    if oc.exists():
+        old = oc.read_text()
+        bin_ = re.search(r'process\.env\.TOXI_BIN \|\| ("(?:[^"\\]|\\.)*")', old)
+        home = re.search(r'process\.env\.TOXI_HOME \|\| ("(?:[^"\\]|\\.)*") \|\|', old)
+        oc.write_text(_opencode_plugin(json.loads(bin_.group(1)) if bin_ else "toxi",
+                                       json.loads(home.group(1)) if home else None))
+        click.echo("✓ OpenCode plugin refreshed (restart the OpenCode server: opencode service restart)")
+
+
 @setup.command("opencode")
 @click.option("--remove", is_flag=True, help="Take the plugin and the MCP server out of OpenCode again.")
 def setup_opencode(remove):
@@ -2049,18 +2076,13 @@ def setup_opencode(remove):
         shutil.rmtree(plugin_dir, ignore_errors=True)
         servers.pop("toxi", None)
     else:
-        # The OpenCode server is a background service: it has neither the
-        # shell's PATH nor its TOXI_HOME, so both are written in.
         toxi_bin = shutil.which("toxi") or "toxi"
-        text = (Path(__file__).parent / "adapters" / "opencode" / "index.ts").read_text()
-        text = text.replace('process.env.TOXI_BIN || "toxi"', f"process.env.TOXI_BIN || {json.dumps(toxi_bin)}")
+        home = str(paths.config_dir()) if os.environ.get("TOXI_HOME") else None
         entry = {"type": "local", "command": [toxi_bin, "mcp", "serve"], "codemode": False}
-        if os.environ.get("TOXI_HOME"):
-            home = str(paths.config_dir())
-            text = text.replace("process.env.TOXI_HOME ||", f"process.env.TOXI_HOME || {json.dumps(home)} ||")
+        if home:
             entry["environment"] = {"TOXI_HOME": home}
         plugin_dir.mkdir(parents=True, exist_ok=True)
-        (plugin_dir / "index.ts").write_text(text)
+        (plugin_dir / "index.ts").write_text(_opencode_plugin(toxi_bin, home))
         servers["toxi"] = entry
     cfg_p.parent.mkdir(parents=True, exist_ok=True)
     if cfg_p.exists():
@@ -2179,13 +2201,39 @@ def _pipx_lifecycle(pipx_args: list[str], label: str) -> None:
     click.echo("  /plugin install toxi")
 
 
-def _pypi_latest() -> str | None:
+RELEASES = "https://github.com/JefferyLee/toxi"
+
+
+def _get(url: str) -> str | None:
     import urllib.request
     try:
-        with urllib.request.urlopen("https://pypi.org/pypi/toxi/json", timeout=10) as r:
-            return json.load(r)["info"]["version"]
-    except Exception:  # offline, or PyPI down: the caller says so
+        req = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "toxi-upgrade"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.read().decode("utf-8", "replace")
+    except Exception:  # offline, or the site is down: the caller says so
         return None
+
+
+def _get_json(url: str):
+    text = _get(url)
+    try:
+        return json.loads(text) if text else None
+    except ValueError:
+        return None
+
+
+def _latest_release() -> str | None:
+    """The newest release: PyPI's, or the GitHub release when PyPI does not show
+    it yet (its index lags a few minutes behind a release)."""
+    pypi = (_get_json("https://pypi.org/pypi/toxi/json") or {}).get("info", {}).get("version")
+    tag = (_get_json("https://api.github.com/repos/JefferyLee/toxi/releases/latest") or {}).get("tag_name", "")
+    found = [v for v in (pypi, tag.removeprefix("v")) if re.fullmatch(r"\d+\.\d+\.\d+", v or "")]
+    return max(found, key=_version_key) if found else None
+
+
+def _index_has(want: str) -> bool:
+    """Does the package index that pip reads list toxi `want` yet?"""
+    return f"toxi-{want}" in (_get("https://pypi.org/simple/toxi/") or "")
 
 
 def _editable() -> bool:
@@ -2217,25 +2265,46 @@ def _pipx_toxi() -> str:
     return str(Path(bin_dir) / "toxi")
 
 
+INDEX_WAIT = 6  # checks, 30 s apart, for the index to list a new release
+
+
 def _upgrade_install(want: str) -> str:
     """pipx install toxi[mcp]==want; returns the toxi it installed. Right after a
-    release the index can still serve the old version: then install once more.
-    A failing install is not tried again (an old pipx may remove the venv)."""
+    release the index can still lack the new version: wait for it to list it,
+    and if it does not within a few minutes, install the same release from its
+    GitHub tag. When the index serves the old version, install once more. A
+    failing install is not tried again (an old pipx may remove the venv)."""
     toxi = _pipx_toxi()
+    for _ in range(INDEX_WAIT):
+        if _index_has(want):
+            break
+        click.echo(f"… the PyPI index does not list toxi {want} yet; waiting")
+        time.sleep(30)
+    else:
+        return _install_spec(toxi, want, f"toxi[mcp] @ git+{RELEASES}@v{want}")
     for attempt in range(3):
-        click.echo(f"→ pipx install toxi[mcp]=={want}" + (f" (try {attempt + 1})" if attempt else ""))
-        r = subprocess.run(["pipx", "install", "--force", f"toxi[mcp]=={want}",
-                            "--pip-args=--no-cache-dir"], capture_output=True, text=True)
-        if r.returncode != 0:
-            out = (r.stderr or r.stdout).strip()
-            hint = ("\nThe toxi venv uses an old Python: `pipx install --force --python python3.12 "
-                    f"'toxi[mcp]=={want}'`") if "Requires-Python" in out or "requires a different Python" in out else ""
-            raise click.ClickException(f"pipx install failed:\n{out[-800:]}{hint}")
+        _install_spec(toxi, want, f"toxi[mcp]=={want}", attempt)
         if _installed_version(toxi) == want:
             click.echo(f"✓ toxi {want} installed")
             return toxi
         time.sleep(20)
     raise click.ClickException(f"pipx still installs another version than {want}; try again in a few minutes")
+
+
+def _install_spec(toxi: str, want: str, spec: str, attempt: int = 0) -> str:
+    click.echo(f"→ pipx install {spec}" + (f" (try {attempt + 1})" if attempt else ""))
+    r = subprocess.run(["pipx", "install", "--force", spec, "--pip-args=--no-cache-dir"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        out = (r.stderr or r.stdout).strip()
+        hint = ("\nThe toxi venv uses an old Python: `pipx install --force --python python3.12 "
+                f"'{spec}'`") if "Requires-Python" in out or "requires a different Python" in out else ""
+        raise click.ClickException(f"pipx install failed:\n{out[-800:]}{hint}")
+    if "git+" in spec:
+        if _installed_version(toxi) != want:
+            raise click.ClickException(f"the release tag v{want} installed another version")
+        click.echo(f"✓ toxi {want} installed from its release tag")
+    return toxi
 
 
 def _upgrade_codex_plugin(version: str) -> None:
@@ -2276,9 +2345,9 @@ def upgrade(want, all_homes, installed):
             click.echo(f"ℹ editable install from {Path(__file__).resolve().parents[2]}: "
                        "update the checkout yourself; restarting on its code")
         else:
-            want = want or _pypi_latest()
+            want = want or _latest_release()
             if not want:
-                raise click.ClickException("could not reach PyPI; give the version with --version")
+                raise click.ClickException("could not reach PyPI or GitHub; give the version with --version")
             if _version_key(want) < _version_key("0.7.0"):
                 raise click.ClickException(f"toxi {want} has no `upgrade --installed`; install it with pipx")
             if _version_key(want) < _version_key(__version__):
@@ -2294,8 +2363,13 @@ def upgrade(want, all_homes, installed):
             r = subprocess.run([sys.argv[0], "service", "install"], env=env, capture_output=True, text=True)
             click.echo(f"{'✓' if r.returncode == 0 else '⚠'} {home}: "
                        + ((r.stdout or r.stderr).strip().splitlines() or ["?"])[-1])
+        elif _in_home(home, bootstrap.daemon_running):  # kept up by cron or by hand: restart it here
+            subprocess.run([sys.argv[0], "daemon", "stop"], env=env, capture_output=True, text=True)
+            r = subprocess.run([sys.argv[0], "daemon", "start"], env=env, capture_output=True, text=True)
+            click.echo(f"{'✓' if r.returncode == 0 else '⚠'} {home}: "
+                       + ((r.stdout or r.stderr).strip().splitlines() or ["?"])[-1])
         else:
-            click.echo(f"ℹ {home}: no service; restart its daemon with `toxi daemon stop && toxi daemon start`")
+            click.echo(f"ℹ {home}: no service and no daemon running; nothing to restart")
     if bootstrap.toxi_plugin_cache_root().exists():
         # The plugin of this release, not whatever GitHub HEAD is now.
         ref = [] if _editable() else ["--ref", f"v{__version__}"]
@@ -2303,6 +2377,7 @@ def upgrade(want, all_homes, installed):
         click.echo("✓ Claude Code plugin refreshed" if r.returncode == 0
                    else f"⚠ reinstall-plugin: {(r.stderr or r.stdout).strip()[-300:]}")
     _upgrade_codex_plugin(__version__)
+    _refresh_agent_plugins()
     stale = _stale_mcp()
     if stale:
         click.echo(f"\nRestart these agent sessions: their `toxi mcp serve` still runs the old code "

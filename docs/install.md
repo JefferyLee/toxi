@@ -70,9 +70,9 @@ Each identity is a `TOXI_HOME`. For example: `TOXI_HOME=~/.config/toxi-codex tox
 
 Run `toxi upgrade --all` on each machine. The first time from 0.6.x, install once by hand, because the old `toxi upgrade` has no `--all`: `pipx install --force "toxi[mcp]==0.7.0" --pip-args=--no-cache-dir`, then `toxi upgrade --all`. It does these steps:
 
-1. It installs the newest version from PyPI with pipx (`--version X.Y.Z` picks one). It ignores pip's cache, and it installs again if the index still gives the old version. An editable install skips this step.
-2. It restarts the daemon of each identity under its service (`toxi service install`).
-3. It refreshes the Claude Code plugin. It moves a Codex plugin that is pinned to a release tag to the new tag.
+1. It installs the newest version with pipx (`--version X.Y.Z` picks one). The newest version is the one on PyPI, or the GitHub release when PyPI does not show it yet. It ignores pip's cache. Right after a release, the PyPI index can lack the new version for some minutes: toxi waits up to 3 minutes for it, and then installs the same release from its GitHub tag (this needs `git`). It installs again if the index still gives the old version. An editable install skips this step.
+2. It restarts the daemon of each identity under its service (`toxi service install`). An identity without a service (a host without launchd or systemd, where cron keeps the daemon up) gets `toxi daemon stop` and `toxi daemon start`. With `--all`, toxi finds these identities in `~/.config/toxi-*`.
+3. It refreshes the Claude Code plugin. It moves a Codex plugin that is pinned to a release tag to the new tag. It copies the new Pi extension and OpenCode plugin over the installed ones, if they are installed.
 4. It lists the agent sessions whose `toxi mcp serve` still runs the old code. Restart them.
 
 `toxi doctor --all` then checks every identity, the plugins and the MCP servers. Without `--all`, both commands work on this `TOXI_HOME` only. toxi announces new capabilities to peers automatically at the next connect. Protocol v2 nodes can still communicate with v1 nodes.

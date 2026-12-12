@@ -257,19 +257,44 @@ def test_a_caller_without_a_name_keeps_the_name_the_adapter_gave(tmp_path, monke
     assert sessions.register("/w/p", pid=103, sid="ses_1", name="Review")["name"] == "Review"  # a rename
 
 
-def test_a_codex_thread_id_is_the_session_id_only_in_the_shared_daemon(monkeypatch):
+def test_a_codex_thread_id_is_the_session_id_in_an_app_server(monkeypatch):
     import types
-    cmds = {1: "/x/codex app-server --remote-control --listen unix://",  # the shared daemon
-            2: "/Applications/ChatGPT.app/.../codex -c a=b app-server --analytics-default-enabled",  # the app's own
-            3: "codex -C /w/p"}  # a TUI with --no-daemon
+    cmds = {11: "/x/codex app-server --remote-control --listen unix://",  # the shared daemon
+            12: "/Applications/ChatGPT.app/.../codex -c a=b app-server --analytics-default-enabled",  # the app's own
+            13: "codex -C /w/p"}  # a TUI with --no-daemon
     monkeypatch.setattr(sessions.subprocess, "run",
                         lambda args, **kw: types.SimpleNamespace(stdout=cmds[int(args[-1])] + "\n"))
-    assert sessions.codex_sid("t1", pid=1) is None  # the hooks did not register it by thread: old hooks
-    monkeypatch.setattr(sessions, "live", lambda: [{"pid": 1, "sid": "t1", "name": "p"}])
-    assert sessions.codex_sid("t1", pid=1) == "t1"
-    assert sessions.codex_sid("t1", pid=2) is None
-    assert sessions.codex_sid("t1", pid=3) is None
-    assert sessions.codex_sid(None, pid=1) is None
+    assert sessions.codex_sid("t1", pid=11) is None  # the hooks did not register it by thread: old hooks
+    monkeypatch.setattr(sessions, "live", lambda: [{"pid": 11, "sid": "t1", "name": "p"}])
+    assert sessions.codex_sid("t1", pid=11) == "t1"
+    assert sessions.codex_sid("t1", pid=12) == "t1"  # the ChatGPT app runs many threads too
+    assert sessions.codex_sid("t1", pid=13) is None
+    assert sessions.codex_sid(None, pid=11) is None
+
+
+def test_the_threads_of_the_chatgpt_app_are_sessions_of_their_own(tmp_path, monkeypatch):
+    """All threads of the ChatGPT app share its one app-server: each one that
+    registered by thread id signs and receives as itself, not as the first."""
+    import types
+    monkeypatch.setenv("TOXI_HOME", str(tmp_path))
+    monkeypatch.delenv("TOXI_SESSION", raising=False)
+    monkeypatch.setattr(sessions, "_alive", lambda pid: pid == 76796)
+    monkeypatch.setattr(sessions.subprocess, "run", lambda args, **kw: types.SimpleNamespace(
+        stdout="/Applications/ChatGPT.app/.../codex -c a=b app-server --analytics-default-enabled\n"))
+    sessions.register("/w/Sidekick", pid=76796)  # the first thread, before 0.8.1: by pid
+    sessions.register("/w/fish", pid=76796, sid="thread-sf", name="SwordFish")
+    monkeypatch.setattr(sessions, "agent_pid", lambda: 76796)
+    monkeypatch.setenv("CODEX_THREAD_ID", "thread-sf")
+    assert sessions.current(sid=sessions.env_sid())["name"] == "SwordFish"
+
+
+def test_a_session_left_to_init_ends(tmp_path, monkeypatch):
+    """An agent that ended leaves its toxi to launchd/init (pid 1), which never
+    ends: such an entry must not live on as a session."""
+    monkeypatch.setenv("TOXI_HOME", str(tmp_path))
+    monkeypatch.delenv("TOXI_SESSION", raising=False)
+    sessions.register("/w/Atelier", pid=1)
+    assert sessions.live() == [] and not list((tmp_path / "sessions").glob("*.json"))
 
 
 # --- the session directory on the card (design §13.6, C8) ---

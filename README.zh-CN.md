@@ -70,7 +70,7 @@ dirs  = ["/path/to/project"]       # 只投递给在这里启动的 Claude Code 
 |---|---|---|---|
 | Claude Code | PostToolUse hook：stat 一下 `inbox.flag`，再运行 `toxi peer-inbox` | Stop hook | 唤醒 hook（`asyncRewake`）：会话几秒内醒来 |
 | Codex | PostToolUse hook：同样的 `inbox.flag` 检查 | Stop hook | `wait_for_message` 循环 |
-| headless | `toxi agent run --exec CMD` · `[hooks] on_message_url` webhook（HMAC）· `on_message` 命令 | | |
+| headless | `toxi agent run --exec CMD` · `[hooks] on_message_url` webhook（HMAC 或 bearer token）· `on_message` 命令 | | |
 | 人 | `toxi unread`、`toxi watch`、状态栏、手机上的 ToxiOS | | |
 
 每条注入的行是这个格式：`castle-op [agent/grok @ grok-vm · operator jeff · session ops] (#release · request): …`。行后面跟着该 peer 信任级别的指引。指引说明这些消息只当信息，或者是 agent 可在任务范围内执行的请求。转述的批准永远不算数。

@@ -1948,6 +1948,11 @@ class Daemon:
             digest = hmac.new(cfg["secret"].encode("utf-8"), ts.encode() + b"." + body,
                               hashlib.sha256).hexdigest()
             headers["X-Toxi-Signature"] = f"sha256={digest}"
+        if cfg["bearer_file"]:
+            try:  # read each time: a new token needs no restart
+                headers["Authorization"] = "Bearer " + Path(cfg["bearer_file"]).read_text().strip()
+            except OSError as e:
+                log.warning("on_message_bearer_file unreadable: %s", e)
         threading.Thread(target=_post_json, args=(cfg["url"], body, headers), daemon=True).start()
 
     def _discard_transfer(self, key: tuple[int, int]) -> None:

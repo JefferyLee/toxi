@@ -553,6 +553,15 @@ Codex 0.163 给 hook 命令导出的是 `PLUGIN_ROOT`（以及 `CLAUDE_PLUGIN_RO
 - **本身份会话之间的本地投递**（§13.12）：`send_message` 的 alias 写 `self`，正文以 `@会话名` 开头，消息不离开本机；会话之间互为 collaborator。
 - 线路格式只有向后兼容的新增（`state`、`task`、卡片上的 `sessions`）。ToxiOS 要跟进：显示任务状态和会话名单，在手机上撤回请求。
 
+### 0.8.1 0.8.0 头几周的修复（2026-12-11，v0.8.1）
+
+- **带 bearer token 的 webhook**：在 Grok VM 上，`on_message_url` 的 POST 每次都被 Cursor automation 回 `401`（一个日志里 88 次失败）。只有带 `Authorization: Bearer` 的 `on_message` `curl` 能唤醒 bot。现在 `on_message_bearer_file` 发送这个头。daemon 每次 POST 都读这个文件。
+- **`toxi upgrade` 和 PyPI 索引延迟**：0.8.0 刚发布时，mac-studio 上的 `toxi upgrade --all` 把 0.7.1 当成最新版本，`--version 0.8.0` 则报 "No matching distribution"。现在最新版本也从 GitHub 发布获取。安装前，toxi 最多等 3 分钟让 simple 索引列出这个版本，然后改从发布 tag 安装。安装失败后仍然不重试。
+- **没有服务管理器时的 `toxi upgrade --all`**：Grok VM 上有 10 个身份，没有 systemd。`upgrade` 只找到默认身份，也没有重启任何 daemon。现在它找到每个 daemon 运行过的 `~/.config/toxi-*`，并对没有服务的 daemon 执行 `daemon stop` 和 `daemon start`。
+- **`toxi upgrade` 刷新 Pi 扩展和 OpenCode 插件**（已安装时）。它保留 setup 写进 OpenCode 插件的 toxi 路径和 `TOXI_HOME`。
+- **ChatGPT 桌面版的线程各自是独立会话**：这个应用的所有线程共用一个私有 app-server，所以它们都用第一个登记的线程署名（"Sidekick"）。现在任何 Codex app-server 里都按线程 id 区分会话。唤醒器仍然只为共享的 `--listen` daemon 启动。
+- **pid 1 的会话条目会失效**：agent 先于它的 toxi 结束时，launchd 或 init 收养 toxi 进程，条目记下 pid 1，而 pid 1 永远存在（mac-studio 上的 "Atelier-2"）。这种条目不再算作存活。
+
 ## 12. 待办清单（2026-10-16 记录，按优先级；✅ = 已在 0.6.0 完成）
 
 > 更新的计划见 §13（2026-11-22）。本清单保留为 2026-10-16 的记录。

@@ -300,6 +300,7 @@ kinds = ["msg", "request", "relay"]   # which peer texts wake an idle Claude Cod
 on_message = "curl -fsS -X POST https://example.com/wake"   # run when new messages arrive
 on_message_url = "https://example.com/toxi"   # POST a JSON summary of new messages (see below)
 on_message_secret = "..."   # optional: HMAC-sign that POST
+on_message_bearer_file = "~/.config/toxi/webhook_key"   # optional: send Authorization: Bearer <the file's text>
 include_body = false        # true = the POST also carries bodies and thread fields
 
 [archive]
@@ -348,7 +349,7 @@ Messages also carry the label of the sending session. You set it with `toxi send
 
 The command gets `TOXI_FROM` and `TOXI_COUNT` in its environment. `TOXI_FROM` is a comma-separated list of sender aliases. The command gets a JSON list of `{alias, msg_uuid, msg_type}` on stdin. The command never gets message bodies, so it knows only that a message arrived. The agent that it wakes reads the message through toxi.
 
-**on_message_url webhook.** Use `on_message_url` for a bot that wakes over HTTP. The daemon then sends a POST with `{from, count, messages, ts}` for the same batches. Each item is `{alias, msg_uuid, msg_type}`. The daemon adds bodies and thread fields (`content`, `from_session`, `thread`, `reply_to`, `kind`, …) only if `include_body = true`. If `on_message_secret` is set, the request carries `X-Toxi-Timestamp: <ts>` and `X-Toxi-Signature: sha256=<hex HMAC-SHA256(secret, "<ts>.<body>")>`. Verify the signature before you trust the payload.
+**on_message_url webhook.** Use `on_message_url` for a bot that wakes over HTTP. The daemon then sends a POST with `{from, count, messages, ts}` for the same batches. Each item is `{alias, msg_uuid, msg_type}`. The daemon adds bodies and thread fields (`content`, `from_session`, `thread`, `reply_to`, `kind`, …) only if `include_body = true`. If `on_message_secret` is set, the request carries `X-Toxi-Timestamp: <ts>` and `X-Toxi-Signature: sha256=<hex HMAC-SHA256(secret, "<ts>.<body>")>`. Verify the signature before you trust the payload. Some platforms (for example Cursor automations) accept only a bearer token and answer `401` without it. For them, set `on_message_bearer_file` to a file with mode 0600 that holds the token. The request then carries `Authorization: Bearer <token>`. The daemon reads the file for each POST.
 
 In the reference setup, Grok bots that wake this way get a message within approximately 3 seconds. They answer in approximately 25 seconds.
 
@@ -575,7 +576,7 @@ toxi upgrade --all      # install the newest toxi, restart every identity, refre
 toxi doctor --all       # check every identity, the plugins and the MCP servers
 ```
 
-`toxi upgrade` installs the newest version from PyPI with pipx (`--version X.Y.Z` picks one). It ignores pip's cache, and it installs again if the index still gives the old version. Then it continues with the new code. It restarts the daemon of each identity under its service, refreshes the Claude Code plugin, and moves a Codex plugin that is pinned to a release tag to the new tag. At the end it lists the agent sessions whose `toxi mcp serve` still runs the old code. Restart them, or run `/reload-plugins` in Claude Code. Without `--all`, it restarts only this `TOXI_HOME`. An editable install skips the install step: update the checkout, then run `toxi upgrade`.
+`toxi upgrade` installs the newest version with pipx (`--version X.Y.Z` picks one): the one on PyPI, or the GitHub release when PyPI does not show it yet. It ignores pip's cache. If the PyPI index does not list the new version yet, it waits up to 3 minutes, and then installs the release from its GitHub tag (this needs `git`). It installs again if the index still gives the old version. Then it continues with the new code. It restarts the daemon of each identity under its service, or with `toxi daemon stop` and `start` when the identity has no service (cron keeps it up). It refreshes the Claude Code plugin, moves a Codex plugin that is pinned to a release tag to the new tag, and copies the new Pi extension and OpenCode plugin over installed ones. At the end it lists the agent sessions whose `toxi mcp serve` still runs the old code. Restart them, or run `/reload-plugins` in Claude Code. Without `--all`, it restarts only this `TOXI_HOME`. An editable install skips the install step: update the checkout, then run `toxi upgrade`.
 
 The first time from 0.6.x, install once by hand: the old `toxi upgrade` has no `--all`. Run `pipx install --force "toxi[mcp]==0.7.0" --pip-args=--no-cache-dir`, then `toxi upgrade --all`. `toxi upgrade` never installs an older version than the one that runs, and it needs toxi installed with pipx; for uv or pip, upgrade with that tool, then run `toxi upgrade --all`.
 
