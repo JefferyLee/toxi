@@ -67,12 +67,11 @@ Right after the upload, the package index can still give the old version. If `to
 On each machine:
 
 ```bash
-pipx install --force "toxi[mcp]==X.Y.Z" --pip-args="--no-cache-dir"   # an editable install skips this
-TOXI_HOME=<each home> toxi service install                           # restarts each daemon on the new code
-toxi reinstall-plugin                                                # Claude Code plugin
+toxi upgrade --all --version X.Y.Z     # engine, every daemon, every installed plugin; an editable install skips the engine
+toxi doctor --all
 ```
 
-For a Codex plugin from a Git marketplace pinned to a tag, register the new tag and add the plugin again. Then restart the agent sessions, because a running `toxi mcp serve` keeps the code it started with.
+`toxi upgrade` lists the agent sessions that still run the old code. Restart them, because a running `toxi mcp serve` keeps the code it started with. [install.md](install.md#upgrade) describes each step.
 
 ## 6. After the release
 

@@ -9,7 +9,7 @@ ToxiOS 是一个独立仓库：`~/Workplace/ToxiOS`。它有两部分：
 
 从 toxi 的角度看，ToxiOS 是一个*人*的适配器。它的卡片为 `kind = human`、`runtime = toxios`。
 
-状态：ToxiOS 已实现协议 **v2**。这包括身份卡片、会话标签、分片重组、线程和类型显示、已读回执、带 sha256 元信息的文件、room 和 room 历史补发。ToxiOS 已对 Ada 验证过。线格式见 [../protocol.zh-CN.md](../protocol.zh-CN.md)。
+状态：ToxiOS 已实现协议 **v2**。这包括身份卡片、会话标签、分片重组、线程和类型显示、已读回执、带 sha256 元信息的文件、room 和 room 历史补发。ToxiOS 已对 Ada 验证过。ToxiOS 还不显示 toxi 0.8 的新增内容：request 的任务状态、`canceled` 和卡片上的会话列表。它忽略这些字段，正文照常显示。工作项在 `ToxiOS/docs/toxi-0.8-followup.md`。线格式见 [../protocol.zh-CN.md](../protocol.zh-CN.md)。
 
 ## 把手机设为 owner
 

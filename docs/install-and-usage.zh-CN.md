@@ -2,7 +2,7 @@
 
 > 🌐 语言: [English](install-and-usage.md) | **中文**
 
-这是一份实操手册，命令可以直接复制粘贴。概览见 [README](../README.zh-CN.md)。设计细节见 [PRD](prd.zh-CN.md)。
+这是一份实操手册，命令可以直接复制粘贴。概览见 [README](../README.zh-CN.md)。设计见 [architecture.zh-CN.md](architecture.zh-CN.md) 和[设计记录](agent-comm-design.zh-CN.md)。
 
 toxi 分**两部分**。每部分单独安装：
 
@@ -108,6 +108,8 @@ toxi status     # 就绪后显示 "DHT: connected (UDP)" 或 "(TCP)"
 toxi setup engine     # 只创建身份 + 启动 daemon
 toxi setup claude     # 只接入 Claude Code 状态栏 + 插件安装提示
 toxi setup codex      # 只接入 Codex MCP + 插件（见 §9.5）
+toxi setup pi         # Pi 扩展（见 adapters/pi.zh-CN.md）
+toxi setup opencode   # OpenCode 插件（见 adapters/opencode.zh-CN.md）
 toxi setup headless   # 没有 Claude/Codex 的 bot 或脚本：身份、服务、身份卡片、配对提示
 ```
 
@@ -292,7 +294,7 @@ key   = "<64 位十六进制>"    # 可选：只有这个公钥的联系人能�
 send_dirs = ["/path/to/share"]   # 可选：toxi 还可以从这些目录发送文件（见下）
 
 [wake]
-kinds = ["msg", "request", "relay"]   # 哪些 peer 消息会唤醒空闲的 Claude Code 会话（见下）
+kinds = ["msg", "request", "relay"]   # 哪些 peer 消息会唤醒空闲的会话（见下）
 
 [hooks]
 on_message = "curl -fsS -X POST https://example.com/wake"   # 收到新消息时运行
@@ -347,7 +349,7 @@ daemon 启动时读取 `[daemon]`、`[retry]` 和 `[tox]`。如果你改了这�
 
 命令的环境变量里有 `TOXI_FROM` 和 `TOXI_COUNT`。`TOXI_FROM` 是逗号分隔的发送者别名列表。命令的 stdin 是 `{alias, msg_uuid, msg_type}` 组成的 JSON 列表。命令从不拿到消息正文，所以它只知道有消息到达。被唤醒的 agent 再通过 toxi 读取消息。
 
-**on_message_url webhook。** 对通过 HTTP 唤醒的 bot，用 `on_message_url`。然后 daemon 为同样的批次 POST `{from, count, messages, ts}`。每项是 `{alias, msg_uuid, msg_type}`。只有 `include_body = true` 时，daemon 才加上正文和线程字段（`content`、`from_session`、`thread`、`reply_to`、`kind` 等）。如果设置了 `on_message_secret`，请求带 `X-Toxi-Timestamp: <ts>` 和 `X-Toxi-Signature: sha256=<hex HMAC-SHA256(secret, "<ts>.<body>")>`。先校验签名，再信任内容。有些平台（例如 Cursor 的 automation）只接受 bearer token，没有它就回 `401`。对它们，把 `on_message_bearer_file` 设为一个存放 token、权限为 0600 的文件。请求随后带 `Authorization: Bearer <token>`。daemon 每次 POST 都读这个文件。
+**on_message_url webhook。** 对通过 HTTP 唤醒的 bot，用 `on_message_url`。然后 daemon 为同样的批次 POST `{from, count, messages, ts}`。每项是 `{alias, msg_uuid, msg_type, trust}`。不是 peer 的联系人，`trust` 为 null。只有 `include_body = true` 时，daemon 才加上正文和线程字段（`content`、`from_session`、`thread`、`reply_to`、`kind` 等）。如果设置了 `on_message_secret`，请求带 `X-Toxi-Timestamp: <ts>` 和 `X-Toxi-Signature: sha256=<hex HMAC-SHA256(secret, "<ts>.<body>")>`。先校验签名，再信任内容。有些平台（例如 Cursor 的 automation）只接受 bearer token，没有它就回 `401`。对它们，把 `on_message_bearer_file` 设为一个存放 token、权限为 0600 的文件。请求随后带 `Authorization: Bearer <token>`。daemon 每次 POST 都读这个文件。
 
 在参考环境里，这样被唤醒的 Grok bot 大约 3 秒内收到消息。它们大约 25 秒给出回答。
 
@@ -432,13 +434,14 @@ toxi --json unread          # 应该打印 [...]，hook 注入的就是这份数
 
 如果 hook 运行了但你什么都没看到，原因是 daemon 没有运行，或者没有未读消息。这两种情况下 hook 都不显示任何内容。
 
-### 9.5 Codex 集成（实验性）
+### 9.5 Codex 集成
 
 Codex 插件包在 `plugins/toxi/`。它包含一个 Codex manifest、一份 MCP server 配置、三个 hook 和一个 `toxi` skill。这些 hook 与 Claude Code 的 hook 做同样的事：
 
 - **SessionStart** 在会话开始或恢复时，投递路由到本项目的 peer 消息。
 - **PostToolUse** 在每次工具调用后做同样的 `inbox.flag` 检查（`peer_check.sh`）。它在回合中间注入 peer 消息。
 - **Stop** 在回合结束时投递仍未送达的 peer 消息。如果没有，它返回 Claude Code 底部状态栏显示的 `toxi statusline` 摘要。例如 `toxi: 📬 2 from mini2, jeff · 2/2 online`。
+- **空闲会话**：SessionStart 与 Stop hook 还会启动 `toxi codex-wake`。它唤醒共享 app-server 里的空闲线程（Codex CLI 0.167 及以上）。它无法唤醒 ChatGPT 桌面 app 的线程。见 [adapters/codex.zh-CN.md](adapters/codex.zh-CN.md)。
 
 每条 hook 命令都在 `${PLUGIN_ROOT:-${CODEX_PLUGIN_ROOT:-./plugins/toxi}}` 下找脚本。如果脚本不存在，命令以 0 退出。对不是 peer 的联系人，Codex 只在你要求它读取时才显示其未读消息。方法是用 `/prompts:toxi-read`，或用 MCP/CLI。
 
@@ -541,7 +544,7 @@ toxi status                   # PID / 运行时长 / DHT / 联系人 / 队列 / 
 tail -f ~/.config/toxi/daemon.log
 ```
 
-**让它跨重启常驻。** `toxi service install` 把 daemon 注册到用户级服务管理器，并带 keep-alive。在 macOS 上，服务是一个 `launchd` agent（`~/Library/LaunchAgents/dev.toxi.daemon.plist`）。在 Linux 上，服务是一个 `systemd --user` unit。所以 daemon 在登录时启动，崩溃后由服务管理器重启。要管理服务，用 `toxi service status` / `restart` / `uninstall`。升级引擎后，运行 `toxi service restart`。
+**让它跨重启常驻。** `toxi service install` 把 daemon 注册到用户级服务管理器，并带 keep-alive。在 macOS 上，服务是一个 `launchd` agent（`~/Library/LaunchAgents/dev.toxi.daemon.plist`）。在 Linux 上，服务是一个 `systemd --user` unit。所以 daemon 在登录时启动，崩溃后由服务管理器重启。要管理服务，用 `toxi service status` / `restart` / `uninstall`。升级时，`toxi upgrade --all` 会重启每个服务（§13）。
 
 每个身份有一个服务。如果设置了 `TOXI_HOME`，服务名包含该目录的名字，并且服务固定使用这个 `TOXI_HOME`。装了服务以后，`toxi daemon stop` 只让 daemon 停到服务管理器重启它为止。
 
@@ -611,5 +614,7 @@ brew uninstall toxcore
 
 - [README](../README.zh-CN.md)：概览与命令一览表。
 - [Codex 中的 toxi 使用手册](codex-usage.zh-CN.md)：Codex TUI 里的安装验收、状态提示、自然语言用法和排错。
-- [PRD](prd.zh-CN.md)：完整设计。它包含 §4.12 Claude Code 集成与 §4.13 发布与命名两节。
+- [架构](architecture.zh-CN.md)、[协议](protocol.zh-CN.md)与[安全](security.zh-CN.md)：toxi 现在怎样工作。
+- [设计记录](agent-comm-design.zh-CN.md)：决策、各次发布（§11）与当前计划（§14）。
+- [PRD](prd.zh-CN.md)：v2 之前的产品历史。
 - 仓库：https://github.com/JefferyLee/toxi

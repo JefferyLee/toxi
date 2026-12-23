@@ -9,7 +9,7 @@ ToxiOS is a separate repository: `~/Workplace/ToxiOS`. It has two parts:
 
 For toxi, ToxiOS is a *person* adapter. Its card is `kind = human`, `runtime = toxios`.
 
-Status: ToxiOS implements protocol **v2**. This includes profile cards, session labels, part reassembly, thread and kind display, read receipts, files with sha256 metadata, rooms and relayed room history. ToxiOS was verified against Ada. For the wire format, see [../protocol.md](../protocol.md).
+Status: ToxiOS implements protocol **v2**. This includes profile cards, session labels, part reassembly, thread and kind display, read receipts, files with sha256 metadata, rooms and relayed room history. ToxiOS was verified against Ada. ToxiOS does not show the additions of toxi 0.8 yet: the task state of a request, `canceled`, and the session list on the card. It ignores these fields, and the text shows as before. The work items are in `ToxiOS/docs/toxi-0.8-followup.md`. For the wire format, see [../protocol.md](../protocol.md).
 
 ## Your phone as the owner
 

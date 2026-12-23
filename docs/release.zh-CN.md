@@ -67,12 +67,11 @@ toxi --version
 在每台机器上：
 
 ```bash
-pipx install --force "toxi[mcp]==X.Y.Z" --pip-args="--no-cache-dir"   # 编辑式安装跳过这一步
-TOXI_HOME=<每个身份目录> toxi service install                         # 让每个 daemon 用新代码重启
-toxi reinstall-plugin                                                # Claude Code 插件
+toxi upgrade --all --version X.Y.Z     # 引擎、每个 daemon、每个已装的插件；编辑式安装跳过引擎这一步
+toxi doctor --all
 ```
 
-Codex 插件如果来自固定在某个 tag 的 Git marketplace，登记新的 tag 并重新添加插件。然后重启 agent 会话，因为正在运行的 `toxi mcp serve` 一直用它启动时的代码。
+`toxi upgrade` 会列出仍在跑旧代码的 agent 会话。重启它们，因为正在运行的 `toxi mcp serve` 一直用它启动时的代码。每一步的说明见 [install.zh-CN.md](install.zh-CN.md) 的升级一节。
 
 ## 6. 发布之后
 

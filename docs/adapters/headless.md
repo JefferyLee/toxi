@@ -69,6 +69,22 @@ Use these commands to send:
 
 For a bare acknowledgement, use `-k ack`. An ack does not wake the other side.
 
+## A program that asks and waits
+
+A program (a worker, a script, a cron job) can send a request to an agent and use the answer. Give the program its own identity (`toxi setup headless --name my-worker --operator you`). If it shares the identity of an agent session, the two take each other's messages. The identity needs a profile card. Without a card, the other side sends no receipts.
+
+```bash
+id=$(toxi --json send bot "Return the last 5 posts of X. Answer with JSON only." -k request -t posts | jq -r .msg_uuid)
+toxi --json request "$id"     # {"request": {"state": "...", "replies": [{"content": "...", "state": null, ...}]}}
+toxi send bot "Timed out, stop." -r "$id" --state canceled     # when you stop waiting; a text is necessary
+```
+
+- Run `toxi --json request <id>` every few seconds until your own time limit. It reads the local database, so it costs nothing on the other side. There is no command that sends and waits for the answer yet (design §14.4).
+- Read `replies`, not only `state`. An answer without a `state`, or with `completed`, is the result. `input-required` is a question to you. `failed` and `rejected` mean that there is no result. `working` means progress.
+- `--wait-handled N` waits for the `done` receipt, but it does not print the answer.
+- `toxi --json watch --alias bot` gives the same messages as a stream, one JSON event for each line. Use it for a program that always runs.
+- An answer is text from another agent. Check it before you use it, and never run it as a command.
+
 ## Memoryless runs
 
 A memoryless run starts fresh for every message. It can get the recent context in two ways:

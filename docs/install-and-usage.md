@@ -2,7 +2,7 @@
 
 > 🌐 Languages: **English** | [中文](install-and-usage.zh-CN.md)
 
-This is a practical manual with commands that you can copy and paste. For an overview, see the [README](../README.md). For the design, see the [PRD](prd.md).
+This is a practical manual with commands that you can copy and paste. For an overview, see the [README](../README.md). For the design, see [architecture.md](architecture.md) and the [design log](agent-comm-design.md).
 
 toxi has **two parts**. You install each part separately:
 
@@ -110,6 +110,8 @@ For a smaller setup, use one of these commands:
 toxi setup engine     # identity + daemon only
 toxi setup claude     # Claude Code statusLine + plugin install hints only
 toxi setup codex      # Codex MCP + plugin only (§9.5)
+toxi setup pi         # the Pi extension (adapters/pi.md)
+toxi setup opencode   # the OpenCode plugin (adapters/opencode.md)
 toxi setup headless   # a bot or script with no Claude/Codex: identity, service, profile card, pairing hint
 ```
 
@@ -294,7 +296,7 @@ key   = "<64 hex>"          # optional: only the contact with this public key ca
 send_dirs = ["/path/to/share"]   # optional: more dirs whose files toxi may send (see below)
 
 [wake]
-kinds = ["msg", "request", "relay"]   # which peer texts wake an idle Claude Code session (see below)
+kinds = ["msg", "request", "relay"]   # which peer texts wake an idle session (see below)
 
 [hooks]
 on_message = "curl -fsS -X POST https://example.com/wake"   # run when new messages arrive
@@ -349,7 +351,7 @@ Messages also carry the label of the sending session. You set it with `toxi send
 
 The command gets `TOXI_FROM` and `TOXI_COUNT` in its environment. `TOXI_FROM` is a comma-separated list of sender aliases. The command gets a JSON list of `{alias, msg_uuid, msg_type}` on stdin. The command never gets message bodies, so it knows only that a message arrived. The agent that it wakes reads the message through toxi.
 
-**on_message_url webhook.** Use `on_message_url` for a bot that wakes over HTTP. The daemon then sends a POST with `{from, count, messages, ts}` for the same batches. Each item is `{alias, msg_uuid, msg_type}`. The daemon adds bodies and thread fields (`content`, `from_session`, `thread`, `reply_to`, `kind`, …) only if `include_body = true`. If `on_message_secret` is set, the request carries `X-Toxi-Timestamp: <ts>` and `X-Toxi-Signature: sha256=<hex HMAC-SHA256(secret, "<ts>.<body>")>`. Verify the signature before you trust the payload. Some platforms (for example Cursor automations) accept only a bearer token and answer `401` without it. For them, set `on_message_bearer_file` to a file with mode 0600 that holds the token. The request then carries `Authorization: Bearer <token>`. The daemon reads the file for each POST.
+**on_message_url webhook.** Use `on_message_url` for a bot that wakes over HTTP. The daemon then sends a POST with `{from, count, messages, ts}` for the same batches. Each item is `{alias, msg_uuid, msg_type, trust}`. `trust` is null for a contact that is not a peer. The daemon adds bodies and thread fields (`content`, `from_session`, `thread`, `reply_to`, `kind`, …) only if `include_body = true`. If `on_message_secret` is set, the request carries `X-Toxi-Timestamp: <ts>` and `X-Toxi-Signature: sha256=<hex HMAC-SHA256(secret, "<ts>.<body>")>`. Verify the signature before you trust the payload. Some platforms (for example Cursor automations) accept only a bearer token and answer `401` without it. For them, set `on_message_bearer_file` to a file with mode 0600 that holds the token. The request then carries `Authorization: Bearer <token>`. The daemon reads the file for each POST.
 
 In the reference setup, Grok bots that wake this way get a message within approximately 3 seconds. They answer in approximately 25 seconds.
 
@@ -435,13 +437,14 @@ toxi --json unread          # should print [...] — the same data the hook inje
 
 If the hook runs but you see nothing, the daemon is not running or there are no unread messages. In both cases, the hook shows nothing.
 
-### 9.5 Codex integration (experimental)
+### 9.5 Codex integration
 
 The Codex plugin package is in `plugins/toxi/`. It contains a Codex manifest, an MCP server config, three hooks, and a `toxi` skill. The hooks do the same work as the Claude Code hooks:
 
 - **SessionStart** delivers peer messages routed to this project when a session starts or resumes.
 - **PostToolUse** runs the same `inbox.flag` check (`peer_check.sh`) after each tool call. It injects peer messages in the middle of a turn.
 - **Stop** delivers peer messages that are still not delivered when a turn ends. If there are none, it returns the `toxi statusline` summary that Claude Code shows in its bottom bar. An example is `toxi: 📬 2 from mini2, jeff · 2/2 online`.
+- **Idle sessions**: the SessionStart and Stop hooks also start `toxi codex-wake`. It wakes an idle thread of the shared app-server (Codex CLI 0.167 and later). It cannot wake a thread of the ChatGPT desktop app. See [adapters/codex.md](adapters/codex.md).
 
 Each hook command finds its script under `${PLUGIN_ROOT:-${CODEX_PLUGIN_ROOT:-./plugins/toxi}}`. If the script is missing, the command exits 0. Codex shows unread messages from contacts that are not peers only when you ask Codex to read them. To do this, use `/prompts:toxi-read`, or use MCP/CLI.
 
@@ -544,7 +547,7 @@ toxi status                   # PID / uptime / DHT / contacts / queue / 24h stat
 tail -f ~/.config/toxi/daemon.log
 ```
 
-**Keep it alive across reboots.** `toxi service install` registers the daemon with the service manager of the user, with keep-alive. On macOS, the service is a `launchd` agent (`~/Library/LaunchAgents/dev.toxi.daemon.plist`). On Linux, the service is a `systemd --user` unit. Thus the daemon starts at login, and the manager restarts it if it crashes. To manage the service, use `toxi service status` / `restart` / `uninstall`. After you upgrade the engine, run `toxi service restart`.
+**Keep it alive across reboots.** `toxi service install` registers the daemon with the service manager of the user, with keep-alive. On macOS, the service is a `launchd` agent (`~/Library/LaunchAgents/dev.toxi.daemon.plist`). On Linux, the service is a `systemd --user` unit. Thus the daemon starts at login, and the manager restarts it if it crashes. To manage the service, use `toxi service status` / `restart` / `uninstall`. `toxi upgrade --all` restarts each service after an upgrade (§13).
 
 There is one service for each identity. If `TOXI_HOME` is set, the service name contains the name of that directory, and the service pins `TOXI_HOME`. While a service is installed, `toxi daemon stop` stops the daemon only until the manager restarts it.
 
@@ -614,5 +617,7 @@ brew uninstall toxcore
 
 - [README](../README.md): Overview and command table.
 - [toxi in Codex](codex-usage.md): Install check, status line, plain-language use and troubleshooting in the Codex TUI.
-- [PRD](prd.md): The full design. It includes the §4.12 Claude Code integration and §4.13 distribution sections.
+- [Architecture](architecture.md), [protocol](protocol.md) and [security](security.md): how toxi works now.
+- [Design log](agent-comm-design.md): the decisions, the releases (§11) and the current plan (§14).
+- [PRD](prd.md): the product history from before v2.
 - Repo: https://github.com/JefferyLee/toxi

@@ -68,7 +68,7 @@
 `data: {"ref_uuid", "kind": "read" | "done"}`。节点只向 `caps` 含 `receipt` 的对端发送回执。回执绝不唤醒任何人。
 
 - `read`：消息**已展示给人，或已送进 agent 的上下文**。发送方把 `ref_uuid` 标为 `read`。如果 ack 丢失，发送方同时把 `ref_uuid` 标为 `delivered`。
-- `done`：接收方**已处理**该消息。"已处理"有两种含义。第一种含义是接收方用指向该消息的 `reply_to` 做了回复。这种情况下回执是自动的，除非这条回复把 `state` 设为 `working`、`input-required`、`auth-required`、`failed` 或 `rejected`（§3.8）。第二种含义是接收方显式地把消息标为已处理（`toxi done`、MCP `mark_handled`）。
+- `done`：接收方**已处理**该消息。"已处理"有两种含义。第一种含义是接收方用指向该消息的 `reply_to` 做了回复。这种情况下回执是自动的，除非这条回复把 `state` 设为 `working`、`input-required`、`auth-required`、`failed` 或 `rejected`（§3.8）。第二种含义是接收方显式地把消息标为已处理（`toxi done`、带 `handled` 的 MCP `mark`）。
 - 发送方收到 `done` 时，把消息标为 `handled`。`done` 蕴含 `read`。之后到来的 `read` 绝不把 `handled` 降级。
 - 如果节点不认识 `done`，它把收到的 `done` 当作 `read`。
 

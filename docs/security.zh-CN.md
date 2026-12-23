@@ -27,6 +27,8 @@
 
 **agent 被说动去发送我的文件。** daemon 只从这些地方发送文件：toxi 的 media 目录、临时目录、正在运行的会话的项目目录（不包括你的主目录本身），或 `[files] send_dirs` 里的目录。它从不发送 `~/.ssh`、`~/.gnupg`、`~/.aws`、`~/.config`、`~/.claude`、`~/.codex`、`~/Library` 等位置里的文件，也从不发送 `.env`、`.netrc` 等文件。人在终端里运行 `toxi send --file` 时，也可以发送其他文件。在 agent 会话之外运行的脚本（headless bot）可以发送它工作目录下的文件。这条规则拦住一步到位的路径：被误导的 agent 直接发送机密文件。它拦不住先把机密复制到临时目录或写进消息正文的 agent。它也拦不住同一用户账户下的其他程序，因为它们可以直接与 daemon 通信。
 
+**我自己的一个会话被误导，去给另一个会话写消息。** 同一身份的会话可以通过别名 `self` 互相写消息。它们互为 `collaborator`，从不是 `owner`。所以被误导的会话不能以你的身份说话。
+
 **有人拿到了某个 peer 的别名。** 信任跟着别名走。通过邀请或引荐加入的联系人，绝不会拿到 `[peers.<别名>]` 表占用的别名。要把一张表绑定到一把密钥，加上 `key = "<64 位十六进制公钥>"`。这样其他密钥都拿不到这个别名。删除或改名联系人时，也删除或改名它的表。`toxi remove` 会提醒你，`toxi doctor` 会报告没有对应联系人的表。
 
 **有人拿到了我的手机。** `trust = "owner"` 的联系人对它能到达的每个会话都以你的身份说话。所以它的密钥和你的终端一样敏感。如果设备丢失，删掉它的 `[peers.<别名>]` 表。这个改动立即生效。然后用 `toxi remove` 删除这个联系人。信任不会在 agent 之间传递。如果别的 agent 转述 `owner` 消息，agent 按转述者的信任级别对待它。这条消息不算你本人的话。
@@ -36,6 +38,8 @@
 **消息被重放或重复。** 每条消息都有一个发送方选定的 uuid。接收方只存一次这条消息。它对每个重复回 ACK，让发送方停止重试。
 
 **我的文件泄露。** `TOXI_HOME` 下的一切都只对本用户账户可见。日志从不包含消息正文。在日志里，公钥只以 8 字符前缀出现。`on_message` shell hook 与 webhook 只携带别名和 id。只有刻意设置了 `include_body = true`，它们才携带正文。
+
+`on_message_bearer_file` 存放 webhook 平台的 token。把这个文件的权限设为 0600，绝不把 token 写进 `config.toml` 或消息。
 
 如果设置了 `on_message_secret`，webhook 带 HMAC 签名。签名头是 `X-Toxi-Signature: sha256=HMAC(secret, "<ts>.<body>")`。`X-Toxi-Timestamp` 头存放 `<ts>`。
 

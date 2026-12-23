@@ -27,6 +27,8 @@ The user decides `needs_human` items. `relay` content is hearsay. The adapter ne
 
 **An agent is talked into sending my files.** The daemon sends a file only from these places: the toxi media dir, the temp dir, the project dir of a running session (not your home dir), or a dir in `[files] send_dirs`. It never sends a file from `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config`, `~/.claude`, `~/.codex`, `~/Library` or similar places, and never a `.env`, `.netrc` or similar file. A person who runs `toxi send --file` at a terminal can also send other files. A script that runs outside an agent session (a headless bot) can send the files below its working dir. This rule stops the one-step path: a misled agent that sends a secret file directly. It does not stop an agent that first copies a secret into the temp dir or into a message body. It does not stop other programs of your user account, because they can talk to the daemon directly.
 
+**One of my own sessions is misled and writes to another.** The sessions of one identity can write to each other with the alias `self`. They are `collaborator`s of each other, never `owner`. Thus a misled session cannot speak as you.
+
 **Someone gets the alias of a peer.** Trust belongs to an alias. A contact that joins with an invite or an introduction never gets an alias that a `[peers.<alias>]` table holds. To bind a table to one key, add `key = "<64 hex public key>"`. Then no other key can get that alias. When you remove or rename a contact, also remove or rename its table. `toxi remove` warns you, and `toxi doctor` reports a table that has no contact.
 
 **Someone takes my phone.** A contact with `trust = "owner"` speaks as you to each session that it reaches. Thus its key is as sensitive as your terminal. If you lose the device, remove its `[peers.<alias>]` table. This change has an immediate effect. Then remove the contact with `toxi remove`. Trust does not pass from one agent to another. If another agent relays an `owner` message, the agent applies the trust level of the relaying agent. The message does not count as yours.
@@ -36,6 +38,8 @@ The user decides `needs_human` items. `relay` content is hearsay. The adapter ne
 **A message is replayed or duplicated.** Each message has a uuid that the sender selects. The receiver stores the message once. It sends an ACK for each duplicate, so the sender stops its retries.
 
 **My files leak.** Everything under `TOXI_HOME` is private to the user account. Logs never contain message bodies. In logs, public keys appear only as 8-character prefixes. The `on_message` shell hook and the webhook carry only aliases and ids. They carry bodies only if you deliberately set `include_body = true`.
+
+`on_message_bearer_file` holds the token of the webhook platform. Give this file the mode 0600, and never put the token in `config.toml` or in a message.
 
 If `on_message_secret` is set, the webhook has an HMAC signature. The signature header is `X-Toxi-Signature: sha256=HMAC(secret, "<ts>.<body>")`. The `X-Toxi-Timestamp` header holds `<ts>`.
 

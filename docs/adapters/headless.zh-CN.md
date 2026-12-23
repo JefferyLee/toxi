@@ -69,6 +69,22 @@ daemon 对每一批突发消息只发一次 POST：`{"from": [aliases], "count":
 
 纯粹的确认用 `-k ack`。ack 不会唤醒对方。
 
+## 程序发请求并等答复
+
+程序（后台进程、脚本、cron 任务）可以向 agent 发请求，并使用它的答复。给程序一个自己的身份（`toxi setup headless --name my-worker --operator you`）。如果它和 agent 会话共用身份，两边会互相拿走消息。这个身份需要一张身份卡片。没有卡片时，对方不发回执。
+
+```bash
+id=$(toxi --json send bot "返回 X 的最近 5 条帖子，只回 JSON。" -k request -t posts | jq -r .msg_uuid)
+toxi --json request "$id"     # {"request": {"state": "...", "replies": [{"content": "...", "state": null, ...}]}}
+toxi send bot "超时了，不用做了。" -r "$id" --state canceled     # 不再等待时；必须带正文
+```
+
+- 每隔几秒运行一次 `toxi --json request <id>`，直到你自己的时限。它只读本地数据库，对方没有任何开销。目前还没有"发送并等到答复"的单条命令（设计 §14.4）。
+- 要看 `replies`，不要只看 `state`。没有 `state` 或 `state` 为 `completed` 的答复就是结果。`input-required` 是对方在问你。`failed` 和 `rejected` 表示没有结果。`working` 表示进度。
+- `--wait-handled N` 等待 `done` 回执，但不打印答复。
+- `toxi --json watch --alias bot` 以事件流给出同样的消息，每行一个 JSON 事件。常驻程序用它。
+- 答复是另一个 agent 写的文字。使用前先检查，绝不把它当命令运行。
+
 ## 无记忆的运行
 
 无记忆的运行对每条消息都从零开始。它可以用两种方式拿到最近的上下文：

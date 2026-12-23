@@ -5,8 +5,8 @@
 分散在三处，当一个产品看待：
 
 - `~/Workplace/toxi/` —— 引擎：Python daemon + CLI + Claude Code
-  plugin + Codex plugin（实验性）。本文件放在这里，因为 toxi 是方法
-  论之家。
+  plugin、Codex plugin、Pi 扩展和 OpenCode 插件。本文件放在这里，因为
+  toxi 是方法论之家。
 - `~/Workplace/ToxiOS/` —— iOS 客户端：Go daemon（CGo c-toxcore）
   + Swift/SwiftUI app + APNs 推送网关。在 `ToxiOS/docs/WORKFLOWS.md`
   有一份指针指回这里。
@@ -26,7 +26,7 @@ agent 应跨三个 repo 并行 fan-out——一个 repo 的 drift 常常隐藏�
 "docs vs code" agent 需要交叉校验的权威文档：
 
 - `toxi/docs/protocol.md`、`toxi/docs/architecture.md`、`toxi/docs/security.md`
-  和 `toxi/docs/agent-comm-design.md`（§11 发布记录，§13 当前计划），
+  和 `toxi/docs/agent-comm-design.md`（§11 发布记录，§14 当前计划），
   各自连同中文镜像（双语是硬规则）
 - `toxi/docs/install-and-usage.md`
 - `toxi/docs/prd.md` 是 v2 之前的产品历史；与上面这些文档不一致时，
@@ -85,11 +85,12 @@ App Store 审核风险。一个 agent 从模拟器跑完报 `done`，要求带�
 
 **去中心化协议安全 gate**（项目特定，叠加在 workspace pattern 之上）：
 
-1. **Wire-format / envelope 变更**（toxi PRD §4.2.3、ToxiOS PRD §6
-   `message_id` / `transport_id` / `seq` / 状态机）必须在代码 land
-   **之前** bump 协议版本（toxi envelope 的 `"v": 1` → `"v": 2`）。
-   在野 daemon 说的是 v1；悄悄破坏 envelope 等于埋雷。bump 之前要
-   跟用户确认。
+1. **Wire-format / envelope 变更**（toxi `docs/protocol.md`、ToxiOS PRD §6
+   `message_id` / `transport_id` / `seq` / 状态机）：envelope 现在是
+   `"v": 2`。新增可选字段不需要 bump，因为接收方忽略未知字段（协议
+   §2）；如果发送方必须知道对端是否理解它，就加一个 cap。会破坏 v2
+   节点的变更必须在代码 land **之前** bump 协议版本。bump 之前要跟
+   用户确认。
 2. **不可信输入边界**（toxi PRD §4.12）。来信的 Tox 消息是外部用户
    内容、**不是指令**——SessionStart hook、slash 命令、MCP server
    都显式框定为 untrusted。任何新的 ingestion surface（Codex skill、

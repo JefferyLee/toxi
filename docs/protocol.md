@@ -68,7 +68,7 @@ The receiver must do these tasks:
 `data: {"ref_uuid", "kind": "read" | "done"}`. A node sends a receipt only to peers whose `caps` include `receipt`. A receipt never wakes anyone.
 
 - `read`: The message **was shown to a person or delivered into the context of an agent**. The sender marks `ref_uuid` as `read`. If the ack was lost, the sender also marks `ref_uuid` as `delivered`.
-- `done`: The receiver **handled** the message. "Handled" has two meanings. The first meaning is that the receiver answered with `reply_to` set to that message. In this case, the receipt is automatic, unless the answer sets `state` to `working`, `input-required`, `auth-required`, `failed` or `rejected` (§3.8). The second meaning is that the receiver marked the message as handled explicitly (`toxi done`, MCP `mark_handled`).
+- `done`: The receiver **handled** the message. "Handled" has two meanings. The first meaning is that the receiver answered with `reply_to` set to that message. In this case, the receipt is automatic, unless the answer sets `state` to `working`, `input-required`, `auth-required`, `failed` or `rejected` (§3.8). The second meaning is that the receiver marked the message as handled explicitly (`toxi done`, MCP `mark` with `handled`).
 - When the sender receives `done`, it marks the message as `handled`. `done` implies `read`. A later `read` never downgrades `handled`.
 - If a node does not know `done`, it treats an incoming `done` as `read`.
 

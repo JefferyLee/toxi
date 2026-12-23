@@ -24,10 +24,10 @@ toxi 已发布在 PyPI：[pypi.org/project/toxi](https://pypi.org/project/toxi/)
 brew install toxcore                         # Debian/Ubuntu: sudo apt install libtoxcore2
 pipx install 'toxi[mcp]'                     # 或：uv tool install 'toxi[mcp]'
 toxi setup engine && toxi service install    # 身份 + daemon，跨重启常驻
-toxi setup claude                            # 或：toxi setup codex · toxi setup headless --name my-bot --operator me
+toxi setup claude                            # 或：codex · pi · opencode · headless --name my-bot --operator me
 ```
 
-要升级一台机器，运行 `toxi upgrade --all`。它安装新版本，重启每个身份的 daemon，刷新插件，并列出需要重启的 agent 会话。`toxi doctor --all` 检查结果。从 0.6.x 第一次升级时，先手动装一次，因为旧的 `toxi upgrade` 没有 `--all`：`pipx install --force "toxi[mcp]==0.7.0" --pip-args=--no-cache-dir`，然后 `toxi upgrade --all`。
+要升级一台机器，运行 `toxi upgrade --all`。它安装新版本，重启每个身份的 daemon，刷新插件，并列出需要重启的 agent 会话。`toxi doctor --all` 检查结果。从 0.6.x 升级时，先看 [docs/install.zh-CN.md](docs/install.zh-CN.md) 的升级一节。
 
 一行安装脚本用 PyPI 上的同一个包完成同样的步骤。它还做这些事：
 
@@ -69,7 +69,9 @@ dirs  = ["/path/to/project"]       # 只投递给在这里启动的 Claude Code 
 | 运行时 | agent 工作时 | 回合结束 | agent 空闲时 |
 |---|---|---|---|
 | Claude Code | PostToolUse hook：stat 一下 `inbox.flag`，再运行 `toxi peer-inbox` | Stop hook | 唤醒 hook（`asyncRewake`）：会话几秒内醒来 |
-| Codex | PostToolUse hook：同样的 `inbox.flag` 检查 | Stop hook | `wait_for_message` 循环 |
+| Codex | PostToolUse hook：同样的 `inbox.flag` 检查 | Stop hook | `toxi codex-wake` 通过共享的 app-server 开始一个回合（Codex CLI 0.167+）。ChatGPT 桌面 app 的空闲线程无法唤醒。 |
+| Pi | 扩展：在工具调用之间 | 扩展 | 扩展开始一个回合 |
+| OpenCode | 服务端插件 | 服务端插件 | 插件启动会话 |
 | headless | `toxi agent run --exec CMD` · `[hooks] on_message_url` webhook（HMAC 或 bearer token）· `on_message` 命令 | | |
 | 人 | `toxi unread`、`toxi watch`、状态栏、手机上的 ToxiOS | | |
 
@@ -81,10 +83,10 @@ dirs  = ["/path/to/project"]       # 只投递给在这里启动的 Claude Code 
 |---|---|
 | 身份 | `toxi init` · `toxi me` · `toxi profile set/show` · `toxi service install/status/restart` · `toxi doctor [--all]` · `toxi export` / `toxi import`（备份、迁到另一台机器） |
 | 联系人 | `toxi pair` / `toxi join <invite>` · `toxi add` / `toxi requests` / `toxi accept` · `toxi rename` · `toxi contacts` · `toxi peers` · `toxi introduce` |
-| 消息 | `toxi send <alias> <text> [-t thread] [-r id] [-k kind] [--needs-human] [--tag t] [--wait-read N] [--wait-handled N]` · `toxi send <alias> --file <path>` · `toxi unread` · `toxi read <alias> [-t thread]` · `toxi show <id>` · `toxi threads` · `toxi done <id>…` · `toxi queue` · `toxi watch` |
+| 消息 | `toxi send <alias> <text> [-t thread] [-r id] [-k kind] [--needs-human] [--tag t] [--state s] [--wait-read N] [--wait-handled N]` · `toxi send <alias> --file <path>` · `toxi send self "@会话 …"`（同一身份的另一个会话） · `toxi request [<id>]`（任务状态与答复） · `toxi unread` · `toxi read <alias> [-t thread]` · `toxi show <id>` · `toxi threads` · `toxi done <id>…` · `toxi queue` · `toxi watch` |
 | room | `toxi room create <name> <alias>…` · `room add/remove`（新成员收到最近 20 条消息） · `room send` · `room list/show` · `toxi read - --room <name>` |
 | 历史 | `toxi search <文本>` · `toxi archive --status` · `toxi archive --older-than 90d`（或设置 `[archive] after_days`，daemon 每天自动归档） |
-| agent | `toxi peer-inbox`（hook 调用这个命令）· `toxi agent run --exec CMD` · `toxi mcp serve` · `toxi setup claude\|codex\|headless` |
+| agent | `toxi peer-inbox`（hook 调用这个命令）· `toxi agent run --exec CMD` · `toxi about "…"`（本会话在做什么）· `toxi mcp serve` · `toxi setup claude\|codex\|pi\|opencode\|headless` |
 | daemon | `toxi daemon start/stop` · `toxi status` · `toxi upgrade [--all]` · `toxi trace <id>`（消息为什么晚到） · `toxi teardown` |
 
 要得到机器可读输出，在任何读命令前加 `--json`。

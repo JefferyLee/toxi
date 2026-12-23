@@ -565,7 +565,7 @@ Batch 2 of §13.6 (E1–E9).
 
 ## 12. Backlog (recorded 2026-10-16, by priority; ✅ = done in 0.6.0)
 
-> The newer plan is in §13 (2026-11-22). This list stays as the record of 2026-10-16.
+> The current plan is in §14 (2026-12-23). This list stays as the record of 2026-10-16.
 
 **Loose ends**
 
@@ -599,6 +599,8 @@ Found on 2026-10-16 after 0.6.2 (numbered after the long-term items so the numbe
 17. Chain of command (delegated authority). Today trust is judged by the receiver and never passes on: an agent relaying "Jeff approved" counts for nothing. Delegation would need signed grants (the owner's device signs delegate, scope and expiry; receivers verify), which means a signing key beside the Tox key in the daemon and ToxiOS, a grant protocol, a grant/revoke UI, and a wider blast radius if one agent is misled. Deferred until an agent must act for the owner over time; one approval to many agents already works by posting it in a room, since room messages go from the sender to each member directly.
 
 ## 13. Assessment of 0.6.11 and roadmap (2026-11-22)
+
+> Batches 1 to 3 of §13.6 are released (0.6.12 to 0.8.1, see §11). Not done: the Cursor adapter and the long-term items. The results and the current plan are in §14.
 
 Sources:
 
@@ -979,3 +981,65 @@ The protocol change goes into `docs/protocol.md` (English and Chinese). ToxiOS g
 **Decision (Jeff, 2026-11-23)**: option A, done. `alias` is `self`. The message is stored twice (sent `id`, received `id:in`), and the receipts apply at once on this machine. The sessions are collaborators of each other. MCP `get_status` lists the other sessions under `here`.
 
 **Recommendation**: do option A. Several sessions on one identity are now the normal case (5 on mac-studio), and the setup cost of option B grows with the number of sessions. Option B still fits when an agent needs its own identity to the outside, for example a public bot.
+
+## 14. Stage review of 0.8 and next plan (2026-12-23)
+
+Sources: read-only measurements on Ada of the `ada` and `toxi` identities for 2026-11-24 to 2026-12-23 (metadata only, no bodies), the daemon logs, one run with two isolated daemons, and a check of all docs against the code. mac-studio and the Grok VM were not measured from the inside.
+
+### 14.1 Conclusion
+
+- The main goal of 0.6.12–0.8.1 is met: a message that should wake a session is read after a median of 1 s (target: < 30 s). Before 0.6.13 it was 5–6 minutes.
+- The four layers stay as they are. No measurement asks for a new transport or a new core.
+- The problems moved again. They are now: the link to the Grok VM, messages that no session can take, and participants that are programs, not agents.
+- The phone is the slowest participant. This changes the order of the long-term plan (§14.4).
+
+### 14.2 Data against the targets of §13.7
+
+| Metric | Target | 0.6 (10-23 to 11-22) | 0.8 (11-24 to 12-23) |
+|---|---|---|---|
+| Wake-worthy message (request, answer, needs-human) read by a session on Ada | median < 30 s, p90 < 5 min | median 5–6 min for the two busiest peers (all messages) | **median 1 s; 86 % < 30 s (136 of 158); p90 about 5 h** |
+| Texts that ended as `failed`, or are stuck in the queue | 0 | 0 | 0 |
+| Requests from `ada` that end as `handled` | correct | 314 of 482 (65 %) | 69 of 93 (74 %); 5 more were bounced |
+| `BrokenPipe` errors in the daemon log | — | up to 311 a day | 0 since 2026-11-23 |
+| Upgrade of one machine | one command | no | yes, but 4 `toxi mcp serve` processes on Ada still run code from before 0.8.1 after 11 days |
+
+The p90 misses its target. 12 of the 22 slow messages went from onesmind-op to the `ones-mind` session, 11 of them on 2026-12-05 and 2026-12-06. The session was registered, but it read them 5 to 27 hours later. A likely cause is the limit of 20 wakes between two prompts. The log does not show it (F3).
+
+Other facts:
+
+- The `ada` traffic fell from 5,041 to 947 texts and files. 492 of the 947 are one feed: cutebot sends xnews data for a program, not for an agent.
+- **Grok VM**: all its identities go offline together, about 165 times a day, since at least 2026-11-22 (older logs have no such lines). They are online 65 % of the time: median 165 s online, then 112 s offline (p90 about 7 min). Both identities on Ada see the same. The identities on mac-studio are online 98 % of the time. Of 78 messages to the VM, 16 took more than 30 s to arrive, and 9 took more than 2 min (the longest took 12 min). Nothing was lost.
+- **Bounces**: 17 to the bots (13 to onesmind-op) and 16 from belinda.
+- **Codex on Ada**: the messages that it read waited 3 to 4 days (median). It got 16 texts from `ada` and 7 from belinda.
+- **Phone**: 5 texts with a read receipt, median 2.3 days. The sample is small.
+
+### 14.3 New problems
+
+| ID | Severity | Problem | Evidence |
+|---|---|---|---|
+| F1 | high | The Grok VM drops off the network every 5 to 9 minutes. All its daemons drop within 30 s of each other, so the cause is the host (a VM that is paused, or its network), not one bot. | `daemon.log` on Ada, both identities |
+| F2 | medium | An identity without a profile card gets no receipts, and nobody is told. The card carries `caps`. Without `caps`, the peer keeps its receipts as pending, and a request stays `submitted` after the answer came. `toxi init` alone makes such an identity. | `src/toxi/daemon.py` `_send_profile`, `_flush_receipts`; reproduced with two isolated daemons |
+| F3 | medium | A wake that does not happen leaves no trace. The wake hook stops at its limit without a log line, and `toxi trace` cannot say why a message waited. | `claude-code-plugin/hooks/wake_hook.py` |
+| F4 | medium | A bounce to an `observer` gives no way to correct the address. It says "start with the exact @name", but only a `collaborator` gets the names. If a peer has `dirs` and its session is not running, while other sessions run, each report bounces. | `src/toxi/daemon.py` `_bounce`, `src/toxi/peers.py` `owner` |
+| F5 | medium | A program has no direct way to ask and wait. It must send, poll `toxi request` and apply its own time limit. `toxi.client` works, but it is internal. WeTalk asked for this on 2026-12-22, and the xnews feed is the same kind of use. | `docs/adapters/headless.md` |
+| F6 | low | An idle thread of the ChatGPT desktop app cannot be woken. This depends on OpenAI. | §13.10, `docs/adapters/codex.md` |
+
+### 14.4 Architecture ideas
+
+1. **Programs are a third kind of participant**, next to agents and people. They need request and reply, not a conversation. Add `toxi ask <alias> "…" --timeout N`: it sends a request, waits for the answer, prints it (JSON with `--json`), sends `canceled` at the time limit, and has an exit code for each result. Make a small part of `toxi.client` public (`ask`, `send`, `subscribe`). It needs no wire change, because the task states already carry all of it.
+2. **Hold instead of bounce when the address is clear.** If a peer has `dirs`, a text without `@name` has a clear owner: the next session in that directory. Hold it for that session. Bounce only a wrong `@name` and a real choice between sessions.
+3. **`caps` belong to the protocol, not to the card.** Each node sends `proto` and `caps` at each connect, also with no card. This solves F2, and it is compatible with the wire format.
+4. **Every wait has a reason.** Record why a message was not delivered to an agent: the wake limit, the wake kinds, no session, a bounce. Show it in `toxi trace`.
+5. **The phone comes before the always-on node.** §13.6 plans store-and-forward to fix lost offline messages. The data shows no loss: the senders are always on, and they keep the queue. The slow part is the person. An approval on the phone has no value while the phone reads after days. So first check the push on a real phone (ToxiOS says that APNs push is done), then show task states there, then add approval.
+6. **Do less in "permissions in code".** The daemon sees only messages, files and wakes. It cannot see what an agent does in its shell. So limit this item to what the daemon controls: a wake budget for each peer (each wake of a bot costs money), and which peers can cause a file send. The agent runtime must control the rest.
+7. **Keep one daemon for each identity.** The VM has 10 and Ada has 4. A shared daemon would save memory, but one fault would stop all the identities, and the lock and key isolation would go. Not worth it now.
+
+### 14.5 Plan (proposal; Jeff has not decided)
+
+| Step | Content | Done when |
+|---|---|---|
+| 0. No code | Find the cause of F1 on the VM: compare the gaps in its `daemon.log` with the offline times on Ada. If the log has gaps too, the VM is paused. If not, it is the network. | The cause is known; the VM bots are online > 95 % of the time, or the limit is documented |
+| 1. 0.8.2 | F2 (`caps` always sent), F3 (reasons in the log and in `trace`), F4 (hold for `dirs`) | Two-daemon tests; no bounce to a peer with `dirs`; the cause of a slow wake can be read |
+| 2. 0.9 | `toxi ask` and the public client. ToxiOS: push check, task states, `canceled`, session list (`toxi-0.8-followup.md`). | WeTalk's worker uses `toxi ask`; the phone reads a needs-human message in minutes |
+| 3. 1.0 | Approval signed on the phone for one `needs_human` request. Wake budget for each peer. | One real approval from the phone, end to end |
+| Later, only with a need | Store-and-forward, the A2A gateway, the Cursor adapter, at-rest encryption | A measured loss, or a real user |

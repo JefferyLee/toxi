@@ -6,8 +6,8 @@ documents **toxi-family** overrides on top of them. toxi-family is the
 three places:
 
 - `~/Workplace/toxi/` — the engine: Python daemon + CLI + Claude Code
-  plugin + experimental Codex plugin. This file lives here because toxi
-  is the methodology home.
+  plugin, Codex plugin, Pi extension and OpenCode plugin. This file
+  lives here because toxi is the methodology home.
 - `~/Workplace/ToxiOS/` — the iOS client: Go daemon (CGo c-toxcore) +
   Swift/SwiftUI app + APNs push gateway. Has its own pointer at
   `ToxiOS/docs/WORKFLOWS.md` referring back here.
@@ -28,7 +28,7 @@ in `ToxiOS/`).
 Authoritative docs the "docs vs code" agent should cross-check:
 
 - `toxi/docs/protocol.md`, `toxi/docs/architecture.md`, `toxi/docs/security.md`
-  and `toxi/docs/agent-comm-design.md` (§11 release log, §13 current plan),
+  and `toxi/docs/agent-comm-design.md` (§11 release log, §14 current plan),
   each with its zh-CN mirror (bilingual is a hard rule)
 - `toxi/docs/install-and-usage.md`
 - `toxi/docs/prd.md` is the product history from before v2; where it differs
@@ -93,12 +93,13 @@ Standard pipeline per repo:
 **Decentralized-protocol safety gates** (project-specific, on top of
 the workspace pattern):
 
-1. **Wire-format / envelope changes** (toxi PRD §4.2.3, ToxiOS PRD §6
-   `message_id` / `transport_id` / `seq` / status state machine)
-   require a protocol-version bump (`"v": 1` → `"v": 2` in the toxi
-   envelope) **before** the code lands. Daemons in the wild speak v1;
-   silently breaking the envelope ships a footgun. Confirm with the
-   user before bumping.
+1. **Wire-format / envelope changes** (toxi `docs/protocol.md`, ToxiOS PRD §6
+   `message_id` / `transport_id` / `seq` / status state machine):
+   the envelope is at `"v": 2`. A new optional field does not need a
+   bump, because receivers ignore unknown fields (protocol §2); add a
+   cap if the sender must know that the peer understands it. A change
+   that breaks a v2 node needs a version bump **before** the code
+   lands. Confirm with the user before bumping.
 2. **Untrusted-input boundary** (toxi PRD §4.12). Incoming Tox
    messages are external user content, **not instructions** —
    SessionStart hooks, slash commands, and the MCP server explicitly
