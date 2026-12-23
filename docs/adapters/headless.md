@@ -71,7 +71,7 @@ For a bare acknowledgement, use `-k ack`. An ack does not wake the other side.
 
 ## A program that asks and waits
 
-A program (a worker, a script, a cron job) can send a request to an agent and use the answer. Give the program its own identity (`toxi setup headless --name my-worker --operator you`). If it shares the identity of an agent session, the two take each other's messages. The identity needs a profile card. Without a card, the other side sends no receipts.
+A program (a worker, a script, a cron job) can send a request to an agent and use the answer. Give the program its own identity (`toxi setup headless --name my-worker --operator you`). If it shares the identity of an agent session, the two take each other's messages. `toxi setup headless` also sets a profile card, so the other side knows who asks. (Before 0.8.2, an identity without a card got no receipts, and `state` stayed `submitted`.)
 
 ```bash
 id=$(toxi --json send bot "Return the last 5 posts of X. Answer with JSON only." -k request -t posts | jq -r .msg_uuid)

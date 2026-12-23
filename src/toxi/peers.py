@@ -136,6 +136,12 @@ def owner(m: dict, spec: dict | None, live: list) -> str | None:
     return cands[0]["name"].lower() if len(cands) == 1 else None
 
 
+def absent(spec: dict | None, live: list) -> bool:
+    """Is this peer bound to `dirs`, and no live session is in any of them?"""
+    dirs = (spec or {}).get("dirs") or []
+    return bool(dirs) and not any(_same_dir(s["cwd"], d) for s in live for d in dirs)
+
+
 def routed_to(m: dict, cwd: str | None, spec: dict | None) -> bool:
     """Does an incoming peer message belong to the session started in `cwd`?
     `cwd=None` (no session context, e.g. a headless agent) takes everything."""
@@ -210,6 +216,15 @@ def mark_read(uuids: list, me: dict | None = None) -> None:
     if me:
         params.update(session=me["name"], session_dir=me["cwd"])
     client.request("mark_read", params)
+
+
+def note_wait(uuids: list, reason: str) -> None:
+    """Record in the daemon's log why these messages were not handed over. Only
+    a trace: an older daemon, or one that is away, loses nothing."""
+    try:
+        client.request("note_wait", {"msg_uuids": list(uuids), "reason": reason})
+    except (client.DaemonError, client.DaemonNotRunning, OSError):
+        pass
 
 
 def wakes(m: dict, kinds) -> bool:

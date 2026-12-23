@@ -563,6 +563,12 @@ Batch 2 of §13.6 (E1–E9).
 - **ChatGPT desktop threads are sessions of their own**: all threads of the app share one private app-server, so all of them signed as the first registered thread ("Sidekick"). Thread ids now separate sessions in any Codex app-server. The waker still starts only for the shared `--listen` daemon.
 - **A session entry with pid 1 ends**: when an agent ends before its toxi, launchd or init adopts the toxi process, and the entry got pid 1, which never ends ("Atelier-2" on mac-studio). Such an entry is no longer live.
 
+### 0.8.2 Messages that wait say why (v0.8.2)
+
+- **`caps` without a card** (F2): a node sends `proto` and `caps` at each connect, also if no profile card is set. Before, its contacts kept their receipts back, and a request stayed `submitted` after the answer came. Tested with two isolated daemons without cards.
+- **The reason for a wait is in the log** (F3): `waits here: <id> (<reason>)`. The daemon writes it when no session can take a message. The Claude Code wake hook and the Codex waker write it when they are at the wake limit. For that, the wake hook keeps running at the limit. `toxi trace` shows these lines, and tells if the kind of the message does not wake a session. The new RPC is `note_wait`.
+- **Hold instead of bounce** (F4): if a peer has `dirs`, its text has no `@name`, and no session runs in those directories, the text waits for the next session there. A wrong `@name` still bounces. If the peer has `dirs`, the bounce now says that a text without `@name` also works, so an `observer` can correct its address. Two sessions in one of the directories still cause a bounce.
+
 ## 12. Backlog (recorded 2026-10-16, by priority; ✅ = done in 0.6.0)
 
 > The current plan is in §14 (2026-12-23). This list stays as the record of 2026-10-16.
@@ -1034,7 +1040,7 @@ Other facts:
 6. **Do less in "permissions in code".** The daemon sees only messages, files and wakes. It cannot see what an agent does in its shell. So limit this item to what the daemon controls: a wake budget for each peer (each wake of a bot costs money), and which peers can cause a file send. The agent runtime must control the rest.
 7. **Keep one daemon for each identity.** The VM has 10 and Ada has 4. A shared daemon would save memory, but one fault would stop all the identities, and the lock and key isolation would go. Not worth it now.
 
-### 14.5 Plan (proposal; Jeff has not decided)
+### 14.5 Plan (Jeff, 2026-12-23: steps 0 and 1 start now; the later steps are not decided)
 
 | Step | Content | Done when |
 |---|---|---|

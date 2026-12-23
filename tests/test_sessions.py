@@ -5,7 +5,7 @@ import time
 
 from click.testing import CliRunner
 
-from toxi import peers, sessions
+from toxi import config, peers, sessions
 from toxi.cli import cli
 
 from test_routing_done import _daemon, _incoming  # noqa: E402
@@ -213,6 +213,29 @@ def test_a_text_no_session_can_take_goes_back_to_the_sender(tmp_path, monkeypatc
         assert unread(_incoming_in(d, "@nobody hi")) and len(_bounces(d)) == n + 1
     finally:
         LIVE.update({101, 102, 103})
+
+
+def test_a_text_for_a_project_with_no_session_now_waits_for_the_next_one(tmp_path, monkeypatch):
+    """Design §14.3, F4: a peer bound to `dirs` has a clear address."""
+    _setup(tmp_path, monkeypatch, '[peers.codex]\ntrust = "observer"\ndirs = ["/w/mind"]\n')
+    d = _daemon(tmp_path, monkeypatch)
+    notes = []
+    real = d._note_wait
+    d._note_wait = lambda p: (notes.append(p["reason"]), real(p))[1]
+    sessions.register("/w/other", pid=101)
+    unread = lambda u: d._get_message({"msg_uuid": u})["message"]["read_at"] is None  # noqa: E731
+
+    held = _incoming_in(d, "nightly report")
+    assert unread(held) and _bounces(d) == [] and notes == ["no session runs in the peer's dirs"]
+    me = sessions.register("/w/mind", pid=102)  # the next session there gets it
+    m = d._get_message({"msg_uuid": held})["message"]
+    assert peers.owner(m, config.peer_config()["codex"], sessions.live()) == me["name"].lower()
+
+    wrong = _incoming_in(d, "@toread batch 2")  # a wrong name still goes back, with a way out
+    body = _bounces(d)[-1][0]
+    assert not unread(wrong) and "without an @name" in body and "Running sessions" not in body
+    sessions.register("/w/mind", pid=103)  # two sessions there: toxi cannot choose
+    assert not unread(_incoming_in(d, "report 3"))
 
 
 def test_one_process_can_hold_several_sessions_by_their_ids(tmp_path, monkeypatch):

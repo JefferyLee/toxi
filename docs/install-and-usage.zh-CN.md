@@ -323,7 +323,7 @@ daemon 启动时读取 `[daemon]`、`[retry]` 和 `[tox]`。如果你改了这�
 
 `dirs` 把一个 peer 绑定到恰好在这些目录之一启动的会话（`CLAUDE_PROJECT_DIR`）。在其它目录或子目录启动的会话收不到它的消息。如果恰好有一个在运行的会话匹配，它拿到消息。没有 `dirs` 的 peer 匹配每个在运行的会话。
 
-如果没有会话匹配，或有多于一个会话匹配，toxi 不投递这条消息。它把消息标为已处理，并给发送方退信："Not delivered: no session named 'x' is running here …"。`collaborator` 或 `owner` 对端还会收到在运行的会话名单。发送方随后用准确的 `@name` 重发。如果一个会话都没在运行，toxi 把消息留给下一个会话。不是 peer 的联系人发来的消息进入**公共收件箱**。没有会话会自动拿到它们。状态栏把数量显示为 `📥 N shared`。要读公共收件箱，在会话里运行 `/toxi:read --all`，或在终端里运行 `toxi unread`。
+如果没有会话匹配，或有多于一个会话匹配，toxi 不投递这条消息。它把消息标为已处理，并给发送方退信："Not delivered: no session named 'x' is running here …"。`collaborator` 或 `owner` 对端还会收到在运行的会话名单。发送方随后用准确的 `@name` 重发。如果一个会话都没在运行，toxi 把消息留给下一个会话。如果设了 `dirs` 的 peer 发来的消息没有 `@name`，而这些目录里没有会话在运行，toxi 也保留它：那里的下一个会话会拿到。不是 peer 的联系人发来的消息进入**公共收件箱**。没有会话会自动拿到它们。状态栏把数量显示为 `📥 N shared`。要读公共收件箱，在会话里运行 `/toxi:read --all`，或在终端里运行 `toxi unread`。
 
 回复还有一条规则。一条消息可以是在回答你某个会话发出的消息（`reply_to`）。一条消息也可以延续那个会话写过的线程。这两种情况下，30 分钟内 toxi 把它投递给**那个**会话，不管该 peer 绑定在哪。所以在项目 A 里问的问题，答案回到项目 A。
 
@@ -565,7 +565,7 @@ tail -f ~/.config/toxi/daemon.log
 | `/mcp` 里看不到 MCP 工具 | 插件没装、daemon 没运行，或没装 `[mcp]` extra。运行 `pipx install --force 'toxi[mcp]'`。 |
 | 你弄丢了密钥，或 `tox_state.bin` 不见了 | 这个文件就是你的身份。`toxi import` 可以从 `toxi export` 的备份里恢复它。没有备份就无法恢复：用 `toxi init` 从头开始，并请联系人重新加你。 |
 | 状态栏显示 `toxi stopped: …` | daemon 起不来；后面的文字是 `service.log` 里最后一条错误，例如某个库加载不了。修好之后运行 `toxi service restart`。`toxi doctor --all` 也会显示它。 |
-| 一条消息晚到了，想知道原因 | `toxi trace <id>` 列出每一步的时间（写出、发出、重发、送达、已读、已处理），以及 daemon 日志里关于这条消息的行。 |
+| 一条消息晚到了，想知道原因 | `toxi trace <id>` 列出每一步的时间（写出、发出、重发、送达、已读、已处理），以及 daemon 日志里关于这条消息的行。`waits here: …（原因）` 这样的行说明为什么还没有会话拿到它：到了唤醒上限，或项目里没有会话。如果这类消息不会唤醒空闲的会话，`toxi trace` 也会说明。 |
 
 ---
 

@@ -325,7 +325,7 @@ The daemon reads `[daemon]`, `[retry]` and `[tox]` when it starts. If you edit t
 
 `dirs` binds a peer to sessions started in exactly one of those directories (`CLAUDE_PROJECT_DIR`). Sessions in other directories or in subdirectories do not get its messages. If exactly one live session matches, it gets the message. A peer without `dirs` matches each live session.
 
-If no session matches, or more than one session matches, toxi does not deliver the message. It marks it as handled and sends a **bounce** back to the sender: "Not delivered: no session named 'x' is running here …". A `collaborator` or `owner` peer also gets the names of the running sessions. The sender then sends the message again with the exact `@name`. If no session runs at all, toxi keeps the message for the next session. Messages from contacts that are not peers go to the **shared inbox**. No session gets them automatically. The status line shows the count as `📥 N shared`. To read the shared inbox, run `/toxi:read --all` in a session, or `toxi unread` in a terminal.
+If no session matches, or more than one session matches, toxi does not deliver the message. It marks it as handled and sends a **bounce** back to the sender: "Not delivered: no session named 'x' is running here …". A `collaborator` or `owner` peer also gets the names of the running sessions. The sender then sends the message again with the exact `@name`. If no session runs at all, toxi keeps the message for the next session. It also keeps a message without `@name` from a peer with `dirs`, if no session runs in those directories: the next session there gets it. Messages from contacts that are not peers go to the **shared inbox**. No session gets them automatically. The status line shows the count as `📥 N shared`. To read the shared inbox, run `/toxi:read --all` in a session, or `toxi unread` in a terminal.
 
 Replies use a further rule. A message can answer a message that one of your sessions sent (`reply_to`). A message can also continue a thread that the session wrote in. In both cases, toxi delivers the message to **that** session for 30 minutes, whatever the binding of the peer. Thus an answer to a question from project A goes to project A.
 
@@ -568,7 +568,7 @@ There is one service for each identity. If `TOXI_HOME` is set, the service name 
 | MCP tools do not show in `/mcp` | The plugin is not installed, the daemon is not running, or the `[mcp]` extra is not installed. Run `pipx install --force 'toxi[mcp]'`. |
 | You lost your keys, or `tox_state.bin` is gone | The file is your identity. `toxi import` restores it from a `toxi export` backup. Without a backup, you cannot recover it: start again with `toxi init`, and ask your contacts to add you again. |
 | The status line shows `toxi stopped: …` | The daemon cannot start; the text is the last error in `service.log`, for example a library it cannot load. Fix that, then run `toxi service restart`. `toxi doctor --all` shows it too. |
-| A message arrived late, and you want to know why | `toxi trace <id>` shows each step with its time (written, sent, resent, delivered, read, handled) and the daemon's log lines about that message. |
+| A message arrived late, and you want to know why | `toxi trace <id>` shows each step with its time (written, sent, resent, delivered, read, handled) and the daemon's log lines about that message. A line `waits here: … (reason)` tells why no session got it yet: the wake limit, or no session in the project. `toxi trace` also tells if the kind of the message does not wake an idle session. |
 
 ---
 

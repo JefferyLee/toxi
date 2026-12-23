@@ -105,7 +105,7 @@ toxi gives each peer message to one session. It uses these rules, in this order:
 - If a message is a reply, it goes back to the session that sent the original message. This route stays valid for 30 minutes.
 - In other cases, `dirs` selects the session. If the peer has no `dirs`, each live session is a candidate.
 - If no session matches, or more than one session matches, toxi sends the message back to the peer as a **bounce**. A `collaborator` or `owner` also gets the names of the running sessions.
-- If no session runs at all, the message waits for the next session.
+- If no session runs at all, the message waits for the next session. The same is true if the peer has `dirs`, the message has no `@name`, and no session runs in those directories.
 
 In a session, `toxi unread` and the status line show only the messages of that session. `toxi unread --all` also shows the shared inbox. A session never sees the messages of another session. Messages from contacts that are not peers are always in the **shared inbox**. No session gets them automatically. If an `owner` device sends `@?`, the daemon answers with the list of live sessions.
 

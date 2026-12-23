@@ -11,7 +11,8 @@ and Stop hooks. One waiter per session: a new one ends the one before.
 
 Two agents that answer each other could wake each other without end. So a
 session wakes at most WAKE_LIMIT times between two prompts of the user; after
-that its mail waits for the user, as it did before this hook.
+that its mail waits for the user, as it did before this hook. The waiter then
+only tells the daemon's log why (`toxi trace` shows it).
 
 Set TOXI_BIN if `toxi` isn't on PATH, and TOXI_HOME for a non-default config dir.
 """
@@ -99,8 +100,6 @@ def main() -> int:
         count = int(_read(wakes) or 0)
     except ValueError:
         count = 0
-    if count >= WAKE_LIMIT:
-        return 0  # woken often enough without the user: let the mail wait for them
     with open(pidf, "w") as f:
         f.write(str(os.getpid()))
 
@@ -108,14 +107,19 @@ def main() -> int:
     flag = os.path.join(os.environ.get("TOXI_HOME") or os.path.expanduser("~/.config/toxi"),
                         "inbox.flag")
     woke = _path(key, "woke")  # ids of the last wake: a batch that will not mark read wakes once
-    seen, first = _mtime(flag), time.time() + SETTLE
+    seen, first, noted = _mtime(flag), time.time() + SETTLE, ""
     while _read(pidf) == str(os.getpid()):  # else replaced or disarmed
         now = _mtime(flag)
         if now != seen or (first and time.time() >= first):
             seen, first = now, 0
             text, uuids, wake = _inbox.peek_full(toxi, cwd)
             batch = " ".join(sorted(uuids))
-            if text and wake and batch != _read(woke):
+            if text and wake and count >= WAKE_LIMIT:
+                # Woken often enough without the user: let the mail wait for them.
+                if batch != noted:
+                    noted = batch
+                    _inbox.note_wait(toxi, uuids, f"wake limit: {WAKE_LIMIT} wakes since the last prompt")
+            elif text and wake and batch != _read(woke):
                 with open(woke, "w") as f:
                     f.write(batch)
                 with open(wakes, "w") as f:
@@ -124,7 +128,7 @@ def main() -> int:
                 sys.stderr.flush()
                 _inbox.mark_read(toxi, uuids)
                 return 2  # asyncRewake: Claude Code starts a turn with stderr
-            if not text or batch == _read(woke):
+            elif not text or batch == _read(woke):
                 _inbox.mark_read(toxi, uuids)  # acks, or the batch woken for before
             # Else mail that does not wake ([wake] kinds): it waits for the next turn.
         time.sleep(POLL)

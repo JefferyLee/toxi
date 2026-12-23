@@ -135,6 +135,15 @@ def test_set_profile_persists_broadcasts_and_is_sent_on_connect(tmp_path, monkey
     assert d._get_profile({})["profile"] == prof
 
 
+def test_an_identity_without_a_card_still_sends_its_caps(tmp_path, monkeypatch):
+    """Design §14.3, F2: without our caps, a peer keeps our receipts back."""
+    d = _daemon(tmp_path, monkeypatch)
+    d._on_friend_connection_status(5, 2)
+    card = next(envelope.parse(p) for _, p in d.tox.sent if envelope.parse(p)["type"] == "profile")
+    assert envelope.clean_profile(card["data"]) == {"proto": envelope.VERSION, "caps": envelope.CAPS}
+    assert d._get_profile({})["profile"] == {}  # `toxi doctor` still asks for a card
+
+
 def test_daemon_loads_profile_file_on_start(tmp_path, monkeypatch):
     monkeypatch.setenv("TOXI_HOME", str(tmp_path))
     paths.profile_path().write_text(json.dumps({"kind": "human", "name": "jeff", "x": 1,

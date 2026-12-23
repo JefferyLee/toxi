@@ -433,6 +433,7 @@ class Daemon:
             "get_message": self._get_message,
             "list_failed": self._list_failed,
             "mark_read": self._mark_read,
+            "note_wait": self._note_wait,
             "list_queue": self._list_queue,
             "introduce": self._introduce,
             "list_introductions": self._list_introductions,
@@ -830,20 +831,26 @@ class Daemon:
         """A text from a peer that no live session owns: its `@name` is not a
         running session, or toxi cannot tell which session it is for. Mark it
         handled and tell the sender, so it does not wait in the shared inbox.
-        Never for acks, bounces or relayed history, and not when no session
-        runs at all (a headless identity, or sessions not started yet)."""
+        Never for acks, bounces or relayed history. It stays unread when no
+        session runs at all (a headless identity, or sessions not started yet),
+        and when the peer is bound to `dirs` where no session runs now: the next
+        session there gets it (design §14.3, F4)."""
         spec = config.peer_config().get(alias)
         if spec is None or alias == config.SELF or meta.get("kind") in ("ack", "bounce") \
                 or meta.get("relayed"):
             return False
         live = sessions.live()
         if not live:
+            self._note_wait({"msg_uuids": [msg_uuid], "reason": "no agent session runs here"})
             return False
         m = self._get_message({"msg_uuid": msg_uuid}).get("message")
         if not m or m.get("room_id"):
             return False
         names = {s["name"].lower() for s in live}
         if peers.owner(m, spec, live) in names:
+            return False
+        if not peers.target(m) and peers.absent(spec, live):
+            self._note_wait({"msg_uuids": [msg_uuid], "reason": "no session runs in the peer's dirs"})
             return False
         now = int(time.time())
         self.db.execute("UPDATE messages SET read_at=?, handled_at=?, status='read' WHERE msg_uuid=?",
@@ -854,6 +861,8 @@ class Daemon:
         why = (f"no session named {name!r} is running here." if name else
                "it has no @name, and toxi cannot tell which session it is for.")
         body = f"Not delivered: {why} Start the text with the exact @name of one session and send it again."
+        if name and spec.get("dirs"):
+            body += " Or send it without an @name: then it goes to the session of your project here."
         if spec.get("trust") in ("collaborator", "owner"):
             body += " Running sessions: " + ", ".join(sorted(s["name"] for s in live)) + "."
         try:
@@ -1244,16 +1253,16 @@ class Daemon:
                 self._flush_receipts(c["id"], friend_number)
 
     def _send_profile(self, friend_number: int) -> bool:
-        """Our card. A collaborator or owner peer also gets the session directory:
+        """Our card. `proto` and `caps` always go, also without a card: a peer
+        that does not know our caps keeps its receipts back (design §14.3, F2).
+        A collaborator or owner peer also gets the session directory:
         the names of the sessions running here, so it can address one (C8).
         Others do not: a session name can tell a project's name."""
-        prof = dict(self.profile)
+        prof = dict(self.profile, proto=envelope.VERSION, caps=list(envelope.CAPS))
         spec = config.peer_config().get(self._alias_of(friend_number) or "") or {}
         directory = self._directory() if spec.get("trust") in ("collaborator", "owner") else []
         if directory:
             prof["sessions"] = directory
-        if not prof:
-            return False
         payload = envelope.encode(envelope.make_profile(prof))
         while len(payload) > MAX_MESSAGE_LENGTH and prof.get("sessions"):  # one Tox message
             if any("about" in s for s in prof["sessions"]):
@@ -2392,6 +2401,15 @@ class Daemon:
                                    (params.get("msg_uuid"),)).fetchall()
         merged = _merge_parts([_with_profile(r) for r in rows])
         return {"message": merged[0] if merged else None}
+
+    def _note_wait(self, params: dict) -> dict:
+        """Log why these messages wait unread, so `toxi trace` can say it
+        (design §14.3, F3). Also for the wakers, which have no log."""
+        uuids = [str(u)[:8] for u in params.get("msg_uuids", [])[:100]]
+        if uuids:
+            log.info("waits here: %s (%s)", peers.inline(" ".join(uuids), 1000),
+                     peers.inline(params.get("reason") or "", 120))
+        return {"noted": len(uuids)}
 
     def _mark_read(self, params: dict) -> dict:
         now = int(time.time())

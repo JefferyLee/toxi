@@ -137,7 +137,7 @@ class Daemon:
             self._recv()
 
 
-def check(d: Daemon, pid: int, renew: bool, woken: dict) -> int:
+def check(d: Daemon, pid: int, renew: bool, woken: dict, noted: dict) -> int:
     """Look at the threads of this identity's sessions in the daemon. Wake each
     idle one whose mail should wake it. Returns the number of those sessions."""
     ours = {s["sid"]: s for s in sessions.live() if s["pid"] == pid and s.get("sid")}
@@ -160,6 +160,10 @@ def check(d: Daemon, pid: int, renew: bool, woken: dict) -> int:
             continue  # nothing, or nothing that wakes: the next run gets it
         recent = [t for t in woken.get(sid, []) if now - t < 3600]
         if len(recent) >= WAKE_LIMIT:
+            # The caller looks again every RENEW seconds: note each batch once.
+            if p["msg_uuids"] != noted.get(sid):
+                noted[sid] = p["msg_uuids"]
+                peers.note_wait(p["msg_uuids"], f"wake limit: {WAKE_LIMIT} wakes in an hour")
             continue
         item = {"type": "message", "role": "developer",
                 "content": [{"type": "input_text", "text": p["text"]}]}
@@ -190,7 +194,7 @@ def run(codex_home: str, agent_pid: int) -> None:
     except (OSError, EOFError, ConnectionError, RuntimeError):
         return
     flag = paths.config_dir() / "inbox.flag"
-    last_flag, last_renew, last_ours, woken = None, 0.0, time.time(), {}
+    last_flag, last_renew, last_ours, woken, noted = None, 0.0, time.time(), {}, {}
     while True:
         try:
             d.drain(POLL)
@@ -208,7 +212,7 @@ def run(codex_home: str, agent_pid: int) -> None:
         if renew:
             last_renew = now
         try:
-            ours = check(d, agent_pid, renew, woken)
+            ours = check(d, agent_pid, renew, woken, noted)
         except (OSError, EOFError):
             return
         except (RuntimeError, client.DaemonError):

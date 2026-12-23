@@ -27,7 +27,9 @@ def _setup(tmp_path, mark_fails=False):
         "    except OSError: print(json.dumps({'text': '', 'msg_uuids': []}))\n"
         "elif sys.argv[1:2] == ['mark-read']:\n"
         f"    open({str(tmp_path / 'marked')!r}, 'a').write(' '.join(sys.argv[2:]) + chr(10))\n"
-        f"    sys.exit({1 if mark_fails else 0})\n")
+        f"    sys.exit({1 if mark_fails else 0})\n"
+        "elif sys.argv[1:2] == ['note-wait']:\n"
+        f"    open({str(tmp_path / 'noted')!r}, 'a').write(' '.join(sys.argv[2:]) + chr(10))\n")
     fake.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if k not in ("TOXI_HOME", "CLAUDE_PROJECT_DIR")}
     env.update(TOXI_HOME=str(home), TMPDIR=str(tmp), TOXI_BIN=str(fake),
@@ -123,7 +125,12 @@ def test_wakes_stop_after_the_limit_until_the_user_types(tmp_path):
         _mail(tmp_path, f"ping {i}", [f"u{i}"])
         assert _start(env).wait(timeout=5) == 2
     _mail(tmp_path, "ping 2", ["u2"])
-    assert _start(env).wait(timeout=5) == 0  # limit reached: not armed
+    p = _start(env)
+    assert _alive_after(p, 0.8)  # limit reached: no wake, and the mail stays unread
+    assert "u2" not in (tmp_path / "marked").read_text()
+    _mail(tmp_path, "ping 2", ["u2"])  # the flag moves again: the same batch is noted once
+    assert _alive_after(p, 0.4)
+    assert (tmp_path / "noted").read_text() == "--reason wake limit: 2 wakes since the last prompt -- u2\n"
     assert _start(env, "s1", "--disarm").wait(timeout=5) == 0  # the user typed
     assert _start(env).wait(timeout=5) == 2
 

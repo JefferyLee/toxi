@@ -64,6 +64,21 @@ def test_trace_shows_each_step_and_the_log_lines(tmp_path, monkeypatch):
     assert data["steps"]["delivered_at"] == 1301 and len(data["log"]) == 2
 
 
+def test_trace_says_when_a_kind_does_not_wake_a_session(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+    from toxi.cli import cli
+    monkeypatch.setenv("TOXI_HOME", str(tmp_path))
+    (tmp_path / "config.toml").write_text('[peers.codex]\ntrust = "collaborator"\n')
+    (tmp_path / "daemon.log").write_text("2026-12-23 10:00:00,001 INFO waits here: abcd1234 (wake limit)\n")
+    msg = {"msg_uuid": "abcd1234-0000", "alias": "codex", "direction": "in", "status": "received",
+           "kind": "report", "created_at": 1000, "received_at": 1000}
+    monkeypatch.setattr("toxi.client.request", lambda m, p=None, **k: {"message": msg})
+    trace = lambda: CliRunner().invoke(cli, ["trace", "abcd1234-0000"]).output  # noqa: E731
+    assert "Kind `report` does not wake" in trace() and "waits here: abcd1234 (wake limit)" in trace()
+    msg["kind"] = "request"
+    assert "does not wake" not in trace()
+
+
 def test_a_daemon_that_cannot_start_says_why(tmp_path, monkeypatch):
     from toxi import cli, client, service
     monkeypatch.setenv("TOXI_HOME", str(tmp_path))

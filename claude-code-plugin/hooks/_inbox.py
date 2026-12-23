@@ -125,6 +125,16 @@ def mark_read(toxi: str, uuids: list, sid: str | None = None) -> None:
         pass  # still unread: delivered again next time
 
 
+def note_wait(toxi: str, uuids: list, reason: str) -> None:
+    """Tell the daemon's log why these messages wait. A toxi older than this
+    plugin has no such command: then there is no note."""
+    try:
+        subprocess.run([toxi, "note-wait", "--reason", reason, "--", *uuids],
+                       capture_output=True, timeout=STEP_TIMEOUT)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+
+
 def blocked_before(hook_input: dict, uuids: list) -> bool:
     """For a Stop hook: did the last stop of this session block with exactly
     these messages, and the agent is still going from that block? Then they

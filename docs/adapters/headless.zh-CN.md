@@ -71,7 +71,7 @@ daemon 对每一批突发消息只发一次 POST：`{"from": [aliases], "count":
 
 ## 程序发请求并等答复
 
-程序（后台进程、脚本、cron 任务）可以向 agent 发请求，并使用它的答复。给程序一个自己的身份（`toxi setup headless --name my-worker --operator you`）。如果它和 agent 会话共用身份，两边会互相拿走消息。这个身份需要一张身份卡片。没有卡片时，对方不发回执。
+程序（后台进程、脚本、cron 任务）可以向 agent 发请求，并使用它的答复。给程序一个自己的身份（`toxi setup headless --name my-worker --operator you`）。如果它和 agent 会话共用身份，两边会互相拿走消息。`toxi setup headless` 还会设置身份卡片，让对方知道是谁在问。（0.8.2 之前，没有卡片的身份收不到回执，`state` 一直是 `submitted`。）
 
 ```bash
 id=$(toxi --json send bot "返回 X 的最近 5 条帖子，只回 JSON。" -k request -t posts | jq -r .msg_uuid)

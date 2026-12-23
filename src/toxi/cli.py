@@ -665,6 +665,14 @@ def mark_read(msg_uuids, sid):
     click.echo(f"✓ {res['marked']} message(s) marked read")
 
 
+@cli.command(name="note-wait", hidden=True)
+@click.argument("msg_uuids", nargs=-1, required=True)
+@click.option("--reason", required=True)
+def note_wait(msg_uuids, reason):
+    """Log why messages wait unread, for `toxi trace`. For the wake hook."""
+    peers.note_wait(list(msg_uuids), reason)
+
+
 @cli.command(name="peers")
 @click.pass_context
 def peers_cmd(ctx):
@@ -957,9 +965,11 @@ def trace(ctx, msg_uuid):
         raise click.ClickException(f"no message with id {msg_uuid}")
     steps = [(label, m[k]) for label, k in _TRACE_STEPS if m.get(k)]
     logs = _trace_log(m["msg_uuid"][:8])
+    spec = config.routing_peers().get(m["alias"]) if m["direction"] == "in" else None
+    quiet = spec is not None and not peers.wakes(dict(m, trust=spec.get("trust")), config.wake_kinds())
     if _emit(ctx, {"msg_uuid": m["msg_uuid"], "alias": m["alias"], "direction": m["direction"],
                    "status": m["status"], "steps": dict((k, m[k]) for _, k in _TRACE_STEPS if m.get(k)),
-                   "log": logs}):
+                   **({"wakes": not quiet} if spec is not None else {}), "log": logs}):
         return
     who = f"to {m['alias']}" if m["direction"] == "out" else f"from {_sender(m)}"
     click.echo(f"{m['msg_uuid']} · {who} · {m['status']}")
@@ -967,6 +977,9 @@ def trace(ctx, msg_uuid):
     for label, ts in sorted(steps, key=lambda x: x[1]):
         when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts))
         click.echo(f"  {when}  +{ts - start:>6}s  {label}")
+    if quiet:
+        click.echo(f"  Kind `{m.get('kind') or 'msg'}` does not wake an idle session ([wake] kinds): "
+                   "it waits for the session's next turn.")
     if logs:
         click.echo("daemon.log:")
         for ln in logs[-40:]:
