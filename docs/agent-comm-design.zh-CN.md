@@ -562,7 +562,7 @@ Codex 0.163 给 hook 命令导出的是 `PLUGIN_ROOT`（以及 `CLAUDE_PLUGIN_RO
 - **ChatGPT 桌面版的线程各自是独立会话**：这个应用的所有线程共用一个私有 app-server，所以它们都用第一个登记的线程署名（"Sidekick"）。现在任何 Codex app-server 里都按线程 id 区分会话。唤醒器仍然只为共享的 `--listen` daemon 启动。
 - **pid 1 的会话条目会失效**：agent 先于它的 toxi 结束时，launchd 或 init 收养 toxi 进程，条目记下 pid 1，而 pid 1 永远存在（mac-studio 上的 "Atelier-2"）。这种条目不再算作存活。
 
-### 0.8.2 消息在等，就说明原因（v0.8.2）
+### 0.8.2 消息在等，就说明原因（2026-12-23，v0.8.2）
 
 - **没有卡片也发送 `caps`**（F2）：节点每次连接都发送 `proto` 与 `caps`，没有设身份卡片也发。以前它的联系人会扣住回执不发，答复到了之后请求仍是 `submitted`。已用两个没有卡片的隔离 daemon 验证。
 - **等待的原因写进日志**（F3）：`waits here: <id> (<原因>)`。没有会话能接收消息时，由 daemon 写。到达唤醒上限时，由 Claude Code 的唤醒 hook 和 Codex 唤醒进程写。为此，唤醒 hook 到上限后继续运行。`toxi trace` 显示这些行，并说明这类消息是否不会唤醒会话。新的 RPC 是 `note_wait`。

@@ -563,7 +563,7 @@ Batch 2 of §13.6 (E1–E9).
 - **ChatGPT desktop threads are sessions of their own**: all threads of the app share one private app-server, so all of them signed as the first registered thread ("Sidekick"). Thread ids now separate sessions in any Codex app-server. The waker still starts only for the shared `--listen` daemon.
 - **A session entry with pid 1 ends**: when an agent ends before its toxi, launchd or init adopts the toxi process, and the entry got pid 1, which never ends ("Atelier-2" on mac-studio). Such an entry is no longer live.
 
-### 0.8.2 Messages that wait say why (v0.8.2)
+### 0.8.2 Messages that wait say why (2026-12-23, v0.8.2)
 
 - **`caps` without a card** (F2): a node sends `proto` and `caps` at each connect, also if no profile card is set. Before, its contacts kept their receipts back, and a request stayed `submitted` after the answer came. Tested with two isolated daemons without cards.
 - **The reason for a wait is in the log** (F3): `waits here: <id> (<reason>)`. The daemon writes it when no session can take a message. The Claude Code wake hook and the Codex waker write it when they are at the wake limit. For that, the wake hook keeps running at the limit. `toxi trace` shows these lines, and tells if the kind of the message does not wake a session. The new RPC is `note_wait`.
